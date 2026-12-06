@@ -36,6 +36,47 @@ static int cmd_q(char *args) {
 	return -1;
 }
 
+static int cmd_si(char *args) {
+	int n = 1;
+	if (args != NULL) {
+		n = atoi(args);
+	}
+	cpu_exec(n);
+	return 0;
+}
+
+static int cmd_info(char *args) {
+	if (args == NULL) {
+		printf("Usage: info r|w\n");
+		return 0;
+	}
+	char *arg = strtok(args, " ");
+	if (arg == NULL) {
+		printf("Usage: info r|w\n");
+	} else if (strcmp(arg, "r") == 0) {
+		display_reg();
+	} else if (strcmp(arg, "w") == 0) {
+		printf("TODO\n");
+	} else {
+		printf("Unknown subcommand '%s'\n", arg);
+	}
+	return 0;
+}
+
+static int cmd_x(char *args) {
+	int n, i;
+	uint32_t addr;
+	if (args == NULL || sscanf(args, "%d %x", &n, &addr) != 2) {
+		printf("Usage: x N EXPR\n");
+		return 0;
+	}
+	for (i = 0; i < n; i ++) {
+		uint32_t a = (addr + 4 * i) & 0x7FFFFFFF;
+		printf("0x%08x: 0x%08x\n", addr + 4 * i, mem_read(a, 4));
+	}
+	return 0;
+}
+
 static int cmd_help(char *args);
 
 static struct {
@@ -45,9 +86,10 @@ static struct {
 } cmd_table [] = {
 	{ "help", "Display informations about all supported commands", cmd_help },
 	{ "c", "Continue the execution of the program", cmd_c },
-	{ "q", "Exit TEMU", cmd_q }
-
-	/* TODO: Add more commands */
+	{ "q", "Exit TEMU", cmd_q },
+	{ "si",   "si [N]: execute N instructions (default 1)", cmd_si },
+	{ "info", "info r|w: display registers / watchpoints",  cmd_info },
+	{ "x",    "x N EXPR: examine N words starting at EXPR", cmd_x },
 
 };
 
