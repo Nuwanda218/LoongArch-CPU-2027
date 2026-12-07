@@ -1,3 +1,4 @@
+//预处理器拼接工具
 #ifndef __MACRO_H__
 #define __MACRO_H__
 

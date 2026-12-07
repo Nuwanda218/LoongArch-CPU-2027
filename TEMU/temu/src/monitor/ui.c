@@ -1,5 +1,7 @@
 #include "monitor.h"
 #include "temu.h"
+#include "expr.h"
+#include "watchpoint.h"
 
 #include <stdlib.h>
 #include <readline/readline.h>
@@ -38,6 +40,17 @@ static int cmd_q(char *args) {
 
 static int cmd_help(char *args);
 
+static int cmd_info(char *args);
+
+//打印表达式的值
+static int cmd_p(char *args); 
+
+//打印监视点信息
+static int cmd_w(char *args);
+
+//删除监视点
+static int cmd_d(char *args);
+
 static struct {
 	char *name;
 	char *description;
@@ -45,7 +58,12 @@ static struct {
 } cmd_table [] = {
 	{ "help", "Display informations about all supported commands", cmd_help },
 	{ "c", "Continue the execution of the program", cmd_c },
-	{ "q", "Exit TEMU", cmd_q }
+	{ "q", "Exit TEMU", cmd_q },
+	{ "info", "Print information about the machine state", cmd_info },
+	{ "p", "Evaluate an expression and print its value", cmd_p },
+	{ "w", "Set a watchpoint on an expression", cmd_w },
+	{ "d", "Delete a watchpoint by its number", cmd_d }
+
 
 	/* TODO: Add more commands */
 
@@ -72,6 +90,80 @@ static int cmd_help(char *args) {
 			}
 		}
 		printf("Unknown command '%s'\n", arg);
+	}
+	return 0;
+}
+
+static int cmd_info(char *args) {
+	/* extract the first argument */
+	char *arg = strtok(NULL, " ");
+
+	if(arg == NULL) {
+		/* no argument given: show what 'info' supports */
+		printf("info r - Print the state of the registers\n");
+	}
+	else if(strcmp(arg, "r") == 0) {
+		display_reg();
+	}
+	else if(strcmp(arg, "w") == 0) {
+		display_watchpoints();
+	}
+	else {
+		printf("Unknown info type '%s'\n", arg);
+	}
+	return 0;
+}
+
+static int cmd_p(char *args) {
+	bool success;
+	uint32_t val;
+
+	if(args == NULL) {
+		printf("Usage: p EXPR\n");
+		return 0;
+	}
+
+	val = expr(args, &success);
+	if(success) {
+		printf("0x%08x\t%u\t%d\n", val, val, (int32_t)val);
+	}
+	return 0;
+}
+
+static int cmd_w(char *args) {
+	WP *wp;
+
+	if(args == NULL) { printf("Usage: w EXPR\n"); return 0; }
+
+	wp = new_wp(args);
+	if(wp == NULL) { return 0; }        /* 失败原因已打印 */
+
+	printf("Watchpoint %d: %s (initial value = 0x%08x)\n",
+			wp->NO, wp->exp, wp->old_value);
+	return 0;
+}
+
+static int cmd_d(char *args) {
+	char *arg = strtok(NULL, " ");
+	char *end;
+	long no;
+
+	if(arg == NULL) {
+		printf("Usage: d NUM\n");
+		return 0;
+	}
+
+	no = strtol(arg, &end, 10);
+	if(end == arg || *end != '\0') {
+		printf("Invalid watchpoint number: %s\n", arg);
+		return 0;
+	}
+
+	if(free_wp((int)no)) {
+		printf("Deleted watchpoint %ld\n", no);
+	}
+	else {
+		printf("No watchpoint number %ld\n", no);
 	}
 	return 0;
 }

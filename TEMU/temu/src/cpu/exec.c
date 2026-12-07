@@ -1,3 +1,5 @@
+//取指，译码
+
 #include "helper.h"
 #include "all-instr.h"
 
@@ -50,7 +52,7 @@ uint32_t instr;
         /* 0x78 */      item120, item121, item122, item123, \
         /* 0x7c */      item124, item125, item126, item127 \
 	}; \
-	static make_helper(name) { \
+        static make_helper(name) { \
 		ops_decoded.opcode3 = (instr << 10) >> 25; \
 		return concat(opcode_table_, name)[ops_decoded.opcode3](pc); \
 	}
@@ -123,11 +125,11 @@ op_fun _2byte_opcode_table [16] = {
 
 make_helper(exec) {
 	instr = instr_fetch(pc, 4);
-	ops_decoded.opcode1 = instr >> 26;
+	ops_decoded.opcode1 = instr >> 26;  //提取高6位
 	opcode_table[ ops_decoded.opcode1 ](pc);
 }
 
 static make_helper(_2byte_esc) {
-	ops_decoded.opcode2 = ((instr << 6) & 0xF0000000) >> 28;
+	ops_decoded.opcode2 = ((instr << 6) & 0xF0000000) >> 28; //提取25-22位
 	_2byte_opcode_table[ops_decoded.opcode2](pc); 
 }

@@ -1,3 +1,6 @@
+//ori指令实现
+//ori rd,rj,ui12 ([31:22],[4:0],[9:5],[21:10])
+
 #include "helper.h"
 #include "monitor.h"
 #include "reg.h"
@@ -13,7 +16,7 @@ static void decode_ui12_type(uint32_t instr) {
 	op_src1->val = reg_w(op_src1->reg);
 
 	op_src2->type = OP_TYPE_IMM;
-	op_src2->imm = (instr >> 10) & 0x00000FFF;
+	op_src2->imm = (instr >> 10) & 0x00000FFF;  
 	op_src2->val = op_src2->imm;
 
 	op_dest->type = OP_TYPE_REG;
