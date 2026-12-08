@@ -1,3 +1,5 @@
+//取指，译码
+
 #include "helper.h"
 #include "all-instr.h"
 
@@ -50,7 +52,7 @@ uint32_t instr;
         /* 0x78 */      item120, item121, item122, item123, \
         /* 0x7c */      item124, item125, item126, item127 \
 	}; \
-	static make_helper(name) { \
+        static make_helper(name) { \
 		ops_decoded.opcode3 = (instr << 10) >> 25; \
 		return concat(opcode_table_, name)[ops_decoded.opcode3](pc); \
 	}
@@ -139,9 +141,10 @@ make_helper(exec) {
 	instr = instr_fetch(pc, 4); //从内存取32位指令
 	ops_decoded.opcode1 = instr >> 26; //取出指令的前6位
 	opcode_table[ ops_decoded.opcode1 ](pc); //查表调用指令
+	reg_w(0) = 0; /* LoongArch r0 恒为零，监视点不得观察到非法写入。 */
 }
 
 static make_helper(_2byte_esc) {
-	ops_decoded.opcode2 = ((instr << 6) & 0xF0000000) >> 28;
+	ops_decoded.opcode2 = ((instr << 6) & 0xF0000000) >> 28; //提取25-22位
 	_2byte_opcode_table[ops_decoded.opcode2](pc); 
 }

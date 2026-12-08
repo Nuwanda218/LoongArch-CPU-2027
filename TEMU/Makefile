@@ -21,6 +21,8 @@ LDFLAGS := -lreadline
 # Files to be compiled
 SRCS := $(wildcard $(SRC_DIR)/*.c) $(wildcard $(SRC_DIR)/memory/*.c) $(wildcard $(SRC_DIR)/cpu/*.c) $(wildcard $(SRC_DIR)/monitor/*.c)
 
+HEADERS := $(wildcard $(INCLUDE_DIR)/*.h $(INCLUDE_DIR)/*/*.h)
+
 TEMU_TARGET := temu
 
 ifeq ($(DEBUG), true)
@@ -35,7 +37,7 @@ export	BUILD_DIR
 # Rules of Compilation
 # ********************
 
-$(BUILD_DIR)$(TEMU_TARGET): 
+$(BUILD_DIR)$(TEMU_TARGET): $(SRCS) $(HEADERS) Makefile
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(CFLAGS) -o $@ $(SRCS) $(LDFLAGS)
 

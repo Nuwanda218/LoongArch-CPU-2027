@@ -1,4 +1,5 @@
 #include "monitor.h"
+#include "watchpoint.h"
 #include "helper.h"
 
 /* The assembly code of instructions executed is only output to the screen
@@ -65,7 +66,17 @@ void cpu_exec(volatile uint32_t n) {
 		}
 #endif
 
-		/* TODO: check watchpoints here. */
+		/* 终止/异常状态优先，不能由监视点将 END 覆盖为 STOP。 */
+		if(temu_state != RUNNING) { return; }
+
+		/* 每执行完一条指令就检查所有监视点。
+		 * 一旦有表达式的值发生变化，就打印 Old/New 并暂停执行，
+		 * 把控制权交回给 (temu) 提示符。
+		 */
+		if(check_watchpoints()) {
+			temu_state = STOP;
+			return;
+		}
 
 
 		if(temu_state != RUNNING) { return; }

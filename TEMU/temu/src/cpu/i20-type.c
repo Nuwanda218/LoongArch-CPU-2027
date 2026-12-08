@@ -1,3 +1,5 @@
+//lu12i.w rd, si20
+
 #include "helper.h"
 #include "monitor.h"
 #include "reg.h"
@@ -10,7 +12,7 @@ static void decode_i20_type(uint32_t instr) {
 
 	
 	op_src2->type = OP_TYPE_IMM;
-	op_src2->imm = (instr >> 5) & 0x000FFFFF;
+	op_src2->imm = (instr >> 5) & 0x000FFFFF;  //24-5位,提取立即数
 	op_src2->val = op_src2->imm;
 
 	op_dest->type = OP_TYPE_REG;
@@ -20,7 +22,7 @@ static void decode_i20_type(uint32_t instr) {
 make_helper(lu12i_w) {
 
 	decode_i20_type(instr);
-	reg_w(op_dest->reg) = (op_src2->val << 12);
+	reg_w(op_dest->reg) = (op_src2->val << 12);  //左移12位，提取高位部分
 	sprintf(assembly, "lu12i.w\t%s,\t0x%04x", REG_NAME(op_dest->reg), op_src2->imm);
 }
 
