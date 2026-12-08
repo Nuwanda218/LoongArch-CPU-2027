@@ -38,10 +38,10 @@ void cpu_exec(volatile uint32_t n) {
 	volatile uint32_t n_temp = n;
 #endif
 
-	for(; n > 0; n --) {
+	for(; n > 0; n --) { //程序主循环
 
 		pc = cpu.pc & 0x7FFFFFFF;  //map the virtual address to the physical address, e.g. the highest bit in cpu.pc are cleared
-		
+		//把虚拟地址映射到物理地址 cpu.pc 是0x80000000, 0x80000000 & 0x7FFFFFFF = 0x00000000
 #ifdef DEBUG
 		uint32_t pc_temp = pc;
 		if((n & 0xffff) == 0) {
@@ -52,15 +52,15 @@ void cpu_exec(volatile uint32_t n) {
 
 		/* Execute one instruction, including instruction fetch,
 		 * instruction decode, and the actual execution. */
-		exec(pc);
+		exec(pc); //交给执行引擎，执行一条指令
 
-		cpu.pc += 4;
+		cpu.pc += 4; //程序计数器加4, 指令长度为4字节
 
 #ifdef DEBUG
 		print_bin_instr(pc_temp);
 		strcat(asm_buf, assembly);
 		Log_write("%s\n", asm_buf);
-		if(n_temp < MAX_INSTR_TO_PRINT) {
+		if(n_temp <= MAX_INSTR_TO_PRINT) { //修复 si 10 应该打印 10 条指令 < -> <=
 			printf("%s\n", asm_buf);
 		}
 #endif

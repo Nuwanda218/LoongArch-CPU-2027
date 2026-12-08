@@ -30,7 +30,7 @@ uint32_t instr;
         /* 0x28 */      item40, item41, item42, item43, \
         /* 0x2c */      item44, item45, item46, item47, \
         /* 0x30 */      item48, item49, item50, item51, \
-        /* 0x34 */      item52, item53, item54, item54, \
+        /* 0x34 */      item52, item53, item54, item55, /* 修复：原为 item54 */ \
         /* 0x38 */      item56, item57, item58, item59, \
         /* 0x3c */      item60, item61, item62, item63, \
 	/* 0x40 */      item64, item65, item66, item67, \
@@ -66,10 +66,10 @@ make_group(_group1_3R,
 	inv, inv, inv, inv,  /* 0x14  */
 	inv, inv, inv, inv,  /* 0x18  */
 	inv, inv, inv, inv,  /* 0x1c  */
-	inv, inv, inv, inv,  /* 0x20  */
+	add_w, inv, inv, inv,  /* 0x20  */
         inv, inv, inv, inv,  /* 0x24  */
-        inv, inv, or, inv,   /* 0x28  */
-        inv, inv, inv, inv,  /* 0x2c  */
+        inv, inv, or, xor,   /* 0x28  */
+        inv, inv, sll_w, inv,  /* 0x2c  */
         inv, inv, inv, inv,  /* 0x30  */
         inv, inv, inv, inv,  /* 0x34  */
         inv, inv, inv, inv,  /* 0x38  */
@@ -94,14 +94,28 @@ make_group(_group1_3R,
 
 /* TODO: Add more instructions!!! */
 
+/* load/store group: opcode1 = 0x0A */
+static op_fun _load_store_opcode_table [16] = {
+/* 0x00 */    ld_b, inv, ld_w, inv,
+/* 0x04 */    st_b, inv, st_w, inv,
+/* 0x08 */    inv, inv, inv, inv,
+/* 0x0c */    inv, inv, inv, inv
+};
+
+static make_helper(_load_store_group) {
+	ops_decoded.opcode2 = ((instr << 6) & 0xF0000000) >> 28;
+	_load_store_opcode_table[ops_decoded.opcode2](pc);
+}
+
+
 op_fun opcode_table [64] = {
 /* 0x00 */	_2byte_esc, inv, inv, inv,
-/* 0x04 */	inv, lu12i_w, inv, inv,
-/* 0x08 */	inv, inv, inv, inv,
+/* 0x04 */	inv, lu12i_w, inv, pcaddu12i,
+/* 0x08 */	inv, inv, _load_store_group, inv,
 /* 0x0c */	inv, inv, inv, inv,
 /* 0x10 */	inv, inv, inv, inv,
-/* 0x14 */	inv, inv, inv, inv,
-/* 0x18 */	inv, inv, inv, inv,
+/* 0x14 */	inv, inv, beq, bne,
+/* 0x18 */	inv, inv, inv, bgeu,
 /* 0x1c */	inv, inv, inv, inv,
 /* 0x20 */	temu_trap, inv, inv, inv,
 /* 0x24 */	inv, inv, inv, inv,
@@ -116,15 +130,15 @@ op_fun opcode_table [64] = {
 op_fun _2byte_opcode_table [16] = {
 /* 0x00 */	_group1_3R, inv, inv, inv, 
 /* 0x04 */	inv, inv, inv, inv, 
-/* 0x08 */	inv, inv, inv, inv, 
-/* 0x0c */	inv, inv, ori, inv
+/* 0x08 */	inv, sltui, addi_w, inv, 
+/* 0x0c */	inv, andi, ori, inv
 };
 
 
 make_helper(exec) {
-	instr = instr_fetch(pc, 4);
-	ops_decoded.opcode1 = instr >> 26;
-	opcode_table[ ops_decoded.opcode1 ](pc);
+	instr = instr_fetch(pc, 4); //从内存取32位指令
+	ops_decoded.opcode1 = instr >> 26; //取出指令的前6位
+	opcode_table[ ops_decoded.opcode1 ](pc); //查表调用指令
 }
 
 static make_helper(_2byte_esc) {

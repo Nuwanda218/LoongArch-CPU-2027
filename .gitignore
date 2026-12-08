@@ -1,0 +1,5 @@
+TEMU/build/
+TEMU/loongarch_sc/build/
+TEMU/*.bin
+TEMU/*.coe
+TEMU/log.txt
