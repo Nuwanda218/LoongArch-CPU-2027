@@ -70,7 +70,7 @@ python3 TEMU/tests/test_existing_programs.py --cross-prefix /实际工具链目�
 
 ## 分支与历史
 
-`main` 是后续开发、PR 合并和作业提交的唯一主分支。`master` 精确保留切换时的原工作区版本 `2de4e12`；其他 PR、核验和预合并分支保存历史节点，不作为后续新功能的 PR 目标。
+`main` 是唯一长期分支，用于后续开发、PR 合并和作业提交。已经完成集成的 master、PR1/PR2 开发及核验分支已清理；原始开发提交和合并关系仍在 main 中，阶段标签保留对应版本。两个旧平台预合并节点分别由 `归档/PR1预合并`、`归档/PR2预合并` 标签保留。后续按任务临时创建功能分支，合并后可以清理。
 
 教师源码与成员原始 Commit Hash、Author Date、Committer Date 及合并父子关系完整保留。后续不以 Cherry-pick、Rebase 或 Squash 重建已经完成的开发记录。具体来源和历史分支说明见 [项目与提交说明](00-项目与提交说明.md)。
 
