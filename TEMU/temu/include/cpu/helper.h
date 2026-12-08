@@ -4,7 +4,8 @@
 #include "temu.h"
 #include "operand.h"
 
-#define REG_NAME(index) regfile[index]
+//寄存器编号转名字，用于生成反汇编字符串
+#define REG_NAME(index) regfile[index]  //regfile定义见reg.c
 
 #define concat(x, y) concat_temp(x, y)
 
@@ -18,7 +19,7 @@ static inline uint32_t instr_fetch(uint32_t addr, size_t len) {
 /* shared by all helper function */
 extern Operands ops_decoded;
 
-#define op_src1 (&ops_decoded.src1)
+#define op_src1 (&ops_decoded.src1)  //取src1的内存地址,op_src1为指向该内存地址的指针
 #define op_src2 (&ops_decoded.src2)
 #define op_dest (&ops_decoded.dest)
 

@@ -23,23 +23,23 @@ static void decode_branch(uint32_t instr) {
 make_helper(beq) {
 	decode_branch(instr);
 	if (op_src1->val == op_src2->val)
-		cpu.pc = cpu.pc + (op_dest->simm << 2) - 4;
+		cpu.pc = cpu.pc + ((uint32_t)op_dest->simm << 2) - 4;
 	sprintf(assembly, "beq\t%s,\t%s,\t%d",
-			REG_NAME(op_src1->reg), REG_NAME(op_src2->reg), op_dest->simm << 2);
+			REG_NAME(op_src1->reg), REG_NAME(op_src2->reg), op_dest->simm * 4);
 }
 
 make_helper(bne) {
 	decode_branch(instr);
 	if (op_src1->val != op_src2->val)
-		cpu.pc = cpu.pc + (op_dest->simm << 2) - 4;
+		cpu.pc = cpu.pc + ((uint32_t)op_dest->simm << 2) - 4;
 	sprintf(assembly, "bne	%s,\t%s,\t%d",
-			REG_NAME(op_src1->reg), REG_NAME(op_src2->reg), op_dest->simm << 2);
+			REG_NAME(op_src1->reg), REG_NAME(op_src2->reg), op_dest->simm * 4);
 }
 
 make_helper(bgeu) {
 	decode_branch(instr);
 	if (op_src1->val >= op_src2->val)
-		cpu.pc = cpu.pc + (op_dest->simm << 2) - 4;
+		cpu.pc = cpu.pc + ((uint32_t)op_dest->simm << 2) - 4;
 	sprintf(assembly, "bgeu	%s,\t%s,\t%d",
-			REG_NAME(op_src1->reg), REG_NAME(op_src2->reg), op_dest->simm << 2);
+			REG_NAME(op_src1->reg), REG_NAME(op_src2->reg), op_dest->simm * 4);
 }

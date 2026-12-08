@@ -117,7 +117,7 @@ void dram_write(uint32_t addr, size_t len, uint32_t data) {
 	uint8_t mask[2 * BURST_LEN];
 	memset(mask, 0, 2 * BURST_LEN);
 
-	*(uint32_t *)(temp + offset) = data;
+	memcpy(temp + offset, &data, sizeof(data)); /* offset 可非对齐，避免 uint32_t 指针未定义行为。 */
 	memset(mask + offset, 1, len);
 
 	ddr3_write(addr, temp, mask);
