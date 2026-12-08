@@ -86,10 +86,11 @@ make_helper(andi) {
 }
 
 make_helper(sltui) {
-	decode_ui12_type(instr);
+	decode_si12_type(instr); //手册 §2.2.1.5 明确写 tmp = SignExtend(si12, 32)，附录 B编码表里 SLTUI 的字段类型是 si12（不是ui12）
+							//改用有符号扩展	
 	reg_w(op_dest->reg) = (op_src1->val < op_src2->val) ? 1 : 0;
-	sprintf(assembly, "sltui\t%s,\t%s,\t0x%03x",
-			REG_NAME(op_dest->reg), REG_NAME(op_src1->reg), op_src2->imm);
+	sprintf(assembly, "sltui\t%s,\t%s,\t%d",
+			REG_NAME(op_dest->reg), REG_NAME(op_src1->reg), op_src2->simm);
 }
 
 make_helper(addi_w) {
