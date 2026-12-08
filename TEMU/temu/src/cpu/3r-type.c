@@ -13,8 +13,8 @@ static void decode_3r_type(uint32_t instr) {
 	op_src1->val = reg_w(op_src1->reg);
 	
 	op_src2->type = OP_TYPE_REG;
-	op_src2->imm = (instr >> 10) & 0x0000001F;
-	op_src2->val = reg_w(op_src2->reg);
+	op_src2->reg = (instr >> 10) & 0x0000001F; //修复字段名
+	op_src2->val = reg_w(op_src2->reg); 
 
 	op_dest->type = OP_TYPE_REG;
 	op_dest->reg = instr & 0x0000001F;

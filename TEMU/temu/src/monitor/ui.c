@@ -37,11 +37,15 @@ static int cmd_q(char *args) {
 }
 
 static int cmd_si(char *args) {
-	int n = 1;
-	if (args != NULL) {
-		n = atoi(args);
+	int n = 1; //默认1条
+	if (args != NULL) { 
+		n = atoi(args);  // "10" → 10 把字符串转换为整数
+		if (n < 0){
+			printf("Usage: si [N], N must be positive\n");
+	        return 0;	
+		} //修复负数转换后无限次执行的问题
 	}
-	cpu_exec(n);
+	cpu_exec(n); //交给执行引擎，执行n条指令
 	return 0;
 }
 
@@ -53,17 +57,17 @@ static int cmd_info(char *args) {
 	char *arg = strtok(args, " ");
 	if (arg == NULL) {
 		printf("Usage: info r|w\n");
-	} else if (strcmp(arg, "r") == 0) {
+	} else if (strcmp(arg, "r") == 0) { //展示寄存器
 		display_reg();
-	} else if (strcmp(arg, "w") == 0) {
-		printf("TODO\n");
+	} else if (strcmp(arg, "w") == 0) { //展示监视点
+		printf("TODO\n"); //当前检查点还没完成
 	} else {
 		printf("Unknown subcommand '%s'\n", arg);
 	}
 	return 0;
 }
 
-static int cmd_x(char *args) {
+static int cmd_x(char *args) { //扫描内存
 	int n, i;
 	uint32_t addr;
 	if (args == NULL || sscanf(args, "%d %x", &n, &addr) != 2) {
@@ -72,7 +76,7 @@ static int cmd_x(char *args) {
 	}
 	for (i = 0; i < n; i ++) {
 		uint32_t a = (addr + 4 * i) & 0x7FFFFFFF;
-		printf("0x%08x: 0x%08x\n", addr + 4 * i, mem_read(a, 4));
+		printf("0x%08x: 0x%08x\n", addr + 4 * i, mem_read(a, 4)); //mem_read()读取内存 
 	}
 	return 0;
 }
@@ -120,25 +124,24 @@ static int cmd_help(char *args) {
 
 void ui_mainloop() {
 	while(1) {
-		char *str = rl_gets();
-		char *str_end = str + strlen(str);
-
+		char *str = rl_gets(); //返回用户输入一整行（不包含换行）
+		char *str_end = str + strlen(str); //记下这一行的末尾位置，之后判断有没有参数需要用这个
 		/* extract the first token as the command */
-		char *cmd = strtok(str, " ");
+		char *cmd = strtok(str, " "); //从输入中得到命令名
 		if(cmd == NULL) { continue; }
 
 		/* treat the remaining string as the arguments,
 		 * which may need further parsing
 		 */
-		char *args = cmd + strlen(cmd) + 1;
+		char *args = cmd + strlen(cmd) + 1; //算出参数的起始位置
 		if(args >= str_end) {
 			args = NULL;
 		}
 
 		int i;
 		for(i = 0; i < NR_CMD; i ++) {
-			if(strcmp(cmd, cmd_table[i].name) == 0) {
-				if(cmd_table[i].handler(args) < 0) { return; }
+			if(strcmp(cmd, cmd_table[i].name) == 0) { //查询指令表 cmd_table
+				if(cmd_table[i].handler(args) < 0) { return; }//找到同名指令就会调用指令的handler函数
 				break;
 			}
 		}
