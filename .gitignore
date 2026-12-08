@@ -3,3 +3,10 @@ TEMU/loongarch_sc/build/
 TEMU/*.bin
 TEMU/*.coe
 TEMU/log.txt
+
+# 保留作业仓库中对测试程序生成文件的具体忽略规则
+/TEMU/loongarch_sc/inst.bin
+/TEMU/loongarch_sc/data.bin
+/TEMU/loongarch_sc/convert
+/TEMU/loongarch_sc/inst_rom.coe
+/TEMU/loongarch_sc/data_ram.coe
