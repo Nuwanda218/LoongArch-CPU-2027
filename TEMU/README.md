@@ -20,3 +20,26 @@
 · (3). 如果需要重新编译测试程序和temu仿真器源代码，请在TEMU工程根目录下输入“make clean”，然后重复前两步。
 
 · (4). 如果只想编译temu仿真器源代码，请在TEMU工程根目录下输入“make clean-temu”，然后再输入“make run”即可。
+
+# 3. Golden Trace
+
+每次运行 TEMU 都会在 TEMU 工作目录生成 `golden_trace.txt`。格式为每行 `pc rd value`：
+
+```text
+# pc rd value
+0x80000000 0x04 0x80400000
+```
+
+- 只记录真正写通用寄存器的指令；分支、`st.w`/`st.b`、`trap` 不记录，写 `$r0` 不记录。
+- PC 是虚拟地址，`rd` 是寄存器编号（0-31），`value` 是写回值。
+- 可用 `TEMU_TRACE_FILE` 环境变量指定其他输出路径。
+
+运行现有汇编程序后，在 `(temu)` 提示符输入 `c` 跑完，再输入 `q` 退出，即可在 TEMU 根目录看到该文件。
+
+专项测试：
+
+```bash
+python3 TEMU/tests/test_golden_trace.py --json /tmp/golden-trace.json
+```
+
+专项测试逐条核对五组汇编的 PC、寄存器号和写回值；另验证循环重复 PC、or、写 r0 排除、相同值写回、单步和监视点恢复、退出刷新、运行截断及指定路径。GUI 尚未实现，阶段检查点见项目根目录 README。

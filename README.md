@@ -17,7 +17,8 @@
 - 张路通 PR1：17 条 LoongArch32 指令及 si、info r、x 等基础调试命令，已完成修复与集成。
 - 赵璟愉 PR2：表达式求值、监视点及 p/w/d、info w，已完成联合核验并正式合并。
 - 原始 PR2 合并提交：`2de4e12855724635558dfc4fb20d2fccb73337dd`；原始作者、提交者、两种日期与合并关系保持不变。
-- 该版本验证结果：联合回归 167 项、组件 ASan/UBSan 156 项、现有汇编测试 5 组通过。课程 Golden Trace 格式专项仍需后续单独验收。
+- 该版本验证结果：联合回归 167 项、组件 ASan/UBSan 156 项、现有汇编测试 5 组通过。
+- Golden Trace：每次运行在 `TEMU/golden_trace.txt` 输出 `pc rd value`；分支、Store、trap 和写 `$r0` 不记录。专项测试 `TEMU/tests/test_golden_trace.py` 已通过五组汇编逐条完整写回核对，以及六项边界与生命周期场景。
 
 本次协作切换提交更新仓库说明并合入上述原始历史，不增加或改写 TEMU 实现代码。
 
@@ -67,6 +68,38 @@ python3 TEMU/tests/test_pr2_integration.py --components-only --sanitize
 ```bash
 python3 TEMU/tests/test_existing_programs.py --cross-prefix /实际工具链目录/bin/loongarch32r-linux-gnusf- --json /tmp/temu-assembly-result.json
 ```
+
+## Golden Trace
+
+每次运行 TEMU 都会在 TEMU 工作目录生成 `golden_trace.txt`。格式为每行 `pc rd value`：
+
+```text
+# pc rd value
+0x80000000 0x04 0x80400000
+```
+
+- 只记录真正写通用寄存器的指令；分支、`st.w`/`st.b`、`trap` 不记录，写 `$r0` 不记录。
+- PC 是虚拟地址，`rd` 是寄存器编号（0-31），`value` 是写回值。
+- 可用 `TEMU_TRACE_FILE` 环境变量指定其他输出路径。
+
+```bash
+python3 TEMU/tests/test_golden_trace.py --json /tmp/golden-trace.json
+```
+
+## 实验三阶段检查点（2026年12月11日）
+
+附注标签：`实验三-命令行与GoldenTrace完成`。标签标记本次核验后的 main 集成版本，在推送前创建，记录主要更改、验证结果与未完成项。
+
+| 评分项目 | 分值 | 当前状态及证据 |
+| --- | --- | --- |
+| 17 条所需指令 | 35 | 联合回归覆盖 17 类指令及边界，五组现有汇编回归通过 |
+| 单步、寄存器查询、内存扫描 | 15 | si、info r、x 联合回归通过 |
+| 表达式求值 | 15 | 联合回归包含正常、非法输入及随机表达式 |
+| 监视点设置和删除 | 15 | 创建、显示、删除、触发、资源边界及恢复执行回归通过 |
+| Golden Trace | 15 | 五组汇编完整 PC/寄存器号/写回值核对，另有六项边界与生命周期场景通过 |
+| 图形界面 | 5 | 尚未实现，本标签不代表 GUI 完成 |
+
+本轮实测：Golden Trace 11 场景、联合回归 167 项、ASan/UBSan 组件检查 156 项、现有汇编 5 组均通过。前五项对应评分表 95 分范围，实际评分以课程验收为准。Trace 当前采用带注释头的三列十六进制格式，符合课程所述信息要求；与实验四 CPU 的最终对比器对接尚未验证。
 
 ## 分支与历史
 

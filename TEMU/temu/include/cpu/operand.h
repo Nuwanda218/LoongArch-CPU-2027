@@ -1,6 +1,8 @@
 #ifndef __OPERAND_H__
 #define __OPERAND_H__
 
+#include "common.h"
+
 //操作数类型枚举，依次为寄存器操作数、立即数操作数、跳转
 enum { OP_TYPE_REG, OP_TYPE_IMM, OP_TYPE_JUMP };
 
@@ -29,6 +31,11 @@ typedef struct {
 	uint32_t opcode2;
 	uint32_t opcode3;
 	Operand src1, src2, dest; //三个操作数
+
+	/* Golden Trace：本条指令是否写通用寄存器，以及目标寄存器号。
+	 * 由译码函数/helper 显式设置，避免在 trace 层猜测 opcode。 */
+	bool wb;
+	uint32_t wb_reg;
 } Operands;
 
 #endif

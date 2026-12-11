@@ -31,7 +31,7 @@ def build(sanitize=False):
     sources=[]
     for folder in ['cpu','memory']:
         sources.extend(sorted((TEMU/'temu/src'/folder).glob('*.c')))
-    sources.extend(TEMU/'temu/src/monitor'/name for name in ['expr.c','watchpoint.c','cpu-exec.c'])
+    sources.extend(TEMU/'temu/src/monitor'/name for name in ['expr.c','watchpoint.c','cpu-exec.c','trace.c'])
     command=['/usr/bin/gcc','-std=gnu11','-Wall','-Werror','-g']
     if sanitize:command+=['-fsanitize=address,undefined','-fno-omit-frame-pointer','-fno-pie','-no-pie']
     command+=[f'-I{TEMU/"temu/include"/part}' for part in ['.','cpu','memory','monitor']]

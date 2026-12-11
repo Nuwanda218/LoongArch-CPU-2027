@@ -1,4 +1,5 @@
 #include "temu.h"
+#include "trace.h"
 
 #define ENTRY_START 0x80000000
 
@@ -26,6 +27,9 @@ void init_monitor(int argc, char *argv[]) {
 	/* Open the log file. */
 	exec_file = argv[1];
 	init_log();
+
+	/* Open the Golden Trace file. */
+	trace_init();
 
 	/* Compile the regular expressions. */
 	init_regex();
@@ -63,6 +67,9 @@ void restart() {
 
 	/* Read the entry code into memory. */
 	load_entry();
+
+	/* Truncate the Golden Trace for this run. */
+	trace_reset();
 
 	/* Set the initial instruction pointer. */
 	cpu.pc = ENTRY_START;
