@@ -22,6 +22,9 @@ static void decode_3r_type(uint32_t instr) {
 
 	op_dest->type = OP_TYPE_REG;
 	op_dest->reg = instr & 0x0000001F;  //提取rd编号,4-0位
+
+	ops_decoded.wb = true;
+	ops_decoded.wb_reg = op_dest->reg;
 }
 
 make_helper(or) {

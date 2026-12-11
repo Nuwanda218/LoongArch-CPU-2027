@@ -2,6 +2,7 @@
 
 #include "helper.h"
 #include "all-instr.h"
+#include "trace.h"
 
 typedef void (*op_fun)(uint32_t);
 static make_helper(_2byte_esc);
@@ -138,9 +139,14 @@ op_fun _2byte_opcode_table [16] = {
 
 
 make_helper(exec) {
+	ops_decoded.wb = false;
+	ops_decoded.wb_reg = 0;
 	instr = instr_fetch(pc, 4); //从内存取32位指令
 	ops_decoded.opcode1 = instr >> 26; //取出指令的前6位
 	opcode_table[ ops_decoded.opcode1 ](pc); //查表调用指令
+	if(ops_decoded.wb) {
+		trace_record(cpu.pc, ops_decoded.wb_reg, reg_w(ops_decoded.wb_reg));
+	}
 	reg_w(0) = 0; /* LoongArch r0 恒为零，监视点不得观察到非法写入。 */
 }
 

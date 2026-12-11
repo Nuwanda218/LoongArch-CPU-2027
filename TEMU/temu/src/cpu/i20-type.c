@@ -17,6 +17,9 @@ static void decode_i20_type(uint32_t instr) {
 
 	op_dest->type = OP_TYPE_REG;
 	op_dest->reg = instr & 0x0000001F;
+
+	ops_decoded.wb = true;
+	ops_decoded.wb_reg = op_dest->reg;
 }
 
 make_helper(lu12i_w) {

@@ -3,6 +3,7 @@ TEMU/loongarch_sc/build/
 TEMU/*.bin
 TEMU/*.coe
 TEMU/log.txt
+TEMU/golden_trace.txt
 
 # 保留作业仓库中对测试程序生成文件的具体忽略规则
 /TEMU/loongarch_sc/inst.bin

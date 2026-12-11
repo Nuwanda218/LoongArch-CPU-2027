@@ -21,6 +21,9 @@ static void decode_ui12_type(uint32_t instr) {
 
 	op_dest->type = OP_TYPE_REG;
 	op_dest->reg = instr & 0x0000001F;
+
+	ops_decoded.wb = true;
+	ops_decoded.wb_reg = op_dest->reg;
 }
 
 
@@ -51,6 +54,8 @@ make_helper(ori) {
 make_helper(ld_w) {
 
 	decode_si12_type(instr);
+	ops_decoded.wb = true;
+	ops_decoded.wb_reg = op_dest->reg;
 	uint32_t addr = (op_src1->val + op_src2->val) & 0x7FFFFFFF;
 	reg_w(op_dest->reg) = mem_read(addr, 4);
 	sprintf(assembly, "ld.w\t%s,\t%s,\t%d", REG_NAME(op_dest->reg), REG_NAME(op_src1->reg), op_src2->simm);
@@ -59,6 +64,8 @@ make_helper(ld_w) {
 make_helper(ld_b) {
 
 	decode_si12_type(instr);
+	ops_decoded.wb = true;
+	ops_decoded.wb_reg = op_dest->reg;
 	uint32_t addr = (op_src1->val + op_src2->val) & 0x7FFFFFFF;
 	reg_w(op_dest->reg) = (uint32_t)(int32_t)(int8_t)mem_read(addr, 1);
 	sprintf(assembly, "ld.b\t%s,\t%s,\t%d", REG_NAME(op_dest->reg), REG_NAME(op_src1->reg), op_src2->simm);
@@ -91,6 +98,8 @@ make_helper(andi) {
 make_helper(sltui) {
 	decode_si12_type(instr); //手册 §2.2.1.5 明确写 tmp = SignExtend(si12, 32)，附录 B编码表里 SLTUI 的字段类型是 si12（不是ui12）
 							//改用有符号扩展	
+	ops_decoded.wb = true;
+	ops_decoded.wb_reg = op_dest->reg;
 	reg_w(op_dest->reg) = (op_src1->val < op_src2->val) ? 1 : 0;
 	sprintf(assembly, "sltui\t%s,\t%s,\t%d",
 			REG_NAME(op_dest->reg), REG_NAME(op_src1->reg), op_src2->simm);
@@ -98,6 +107,8 @@ make_helper(sltui) {
 
 make_helper(addi_w) {
 	decode_si12_type(instr);
+	ops_decoded.wb = true;
+	ops_decoded.wb_reg = op_dest->reg;
 	reg_w(op_dest->reg) = op_src1->val + op_src2->val;
 	sprintf(assembly, "addi.w\t%s,\t%s,\t%d",
 			REG_NAME(op_dest->reg), REG_NAME(op_src1->reg), op_src2->simm);
