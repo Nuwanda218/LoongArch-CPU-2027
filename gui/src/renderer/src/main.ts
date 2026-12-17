@@ -1,3 +1,4 @@
+import '@vscode/codicons/dist/codicon.css'
 import './assets/main.css'
 import '@vscode-elements/elements/dist/vscode-button/index.js'
 import '@vscode-elements/elements/dist/vscode-tree/index.js'

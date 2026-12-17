@@ -7,10 +7,26 @@ import CpuCanvas from '../features/cpu/CpuCanvas.vue' //CPU图
 import Inspector from '../features/inspector/Inspector.vue' //寄存器、部件及变化
 const { layout } = useWorkbench()
 const root = ref<HTMLElement>()
+const props = defineProps<{ viewportWidth: number; sidebarScale: number }>()
+const inspectorMax = computed(() =>
+  Math.min(340, Math.max(150, Math.round(props.viewportWidth * 0.24)))
+)
+const inspectorWidth = computed(() =>
+  Math.min(
+    inspectorMax.value,
+    Math.max(150, Math.round(layout.inspectorWidth * props.sidebarScale))
+  )
+)
+function resizeInspector(delta: number): void {
+  layout.inspectorWidth =
+    Math.max(150, Math.min(inspectorMax.value, inspectorWidth.value - delta)) / props.sidebarScale
+}
 const columns = computed(() => {
   if (layout.focus) return 'minmax(0, 1fr)'
-  const inspector = layout.inspector ? `4px clamp(150px, ${layout.inspectorWidth}px, 24vw)` : ''
-  return `minmax(0, ${layout.editorRatio}fr) 4px minmax(0, ${1 - layout.editorRatio}fr) ${inspector}`
+  const inspector = layout.inspector
+    ? `var(--vscode-strokeThickness) ${inspectorWidth.value}px`
+    : ''
+  return `minmax(0, ${layout.editorRatio}fr) var(--vscode-strokeThickness) minmax(0, ${1 - layout.editorRatio}fr) ${inspector}`
 })
 function resizeEditor(delta: number): void {
   const width = root.value?.clientWidth ?? 1000
@@ -19,7 +35,7 @@ function resizeEditor(delta: number): void {
     Math.min(
       0.65,
       layout.editorRatio +
-        delta / Math.max(200, width - (layout.inspector ? layout.inspectorWidth : 0))
+        delta / Math.max(200, width - (layout.inspector ? inspectorWidth.value + 2 : 1))
     )
   )
 }
@@ -42,17 +58,17 @@ function resizeEditor(delta: number): void {
       @resize="resizeEditor"
     />
     <CpuCanvas v-if="layout.focus !== 'editor'" />
-    <template v-if="layout.inspector && !layout.focus"
-      ><ResizeHandle
+    <template v-if="layout.inspector && !layout.focus">
+      <ResizeHandle
         direction="horizontal"
         label="调整 Inspector 宽度"
-        :value="layout.inspectorWidth"
+        :value="inspectorWidth"
         :min="150"
-        :max="340"
-        @resize="
-          layout.inspectorWidth = Math.max(150, Math.min(340, layout.inspectorWidth - $event))
-        " /><Inspector
-    /></template>
+        :max="inspectorMax"
+        @resize="resizeInspector"
+      />
+      <Inspector />
+    </template>
   </div>
 </template>
 <style scoped>

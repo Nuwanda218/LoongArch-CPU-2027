@@ -1,0 +1,122 @@
+:root {
+  --vscode-font-family: 'Segoe WPC', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  --vscode-font-size: 13px;
+  --vscode-font-weight: 400;
+  --wb-mono: Consolas, 'Courier New', 'Microsoft YaHei UI', monospace;
+  --wb-small: 12px;
+  --wb-label: 11px;
+  --wb-weight: 600;
+  --wb-line: 19px;
+  --wb-data-font: 13px/var(--wb-line) var(--wb-mono);
+  --wb-gap: 4px;
+  --wb-pad: 8px;
+  --wb-inset: 12px;
+  --wb-title-height: 35px;
+  --wb-activity-width: 44px;
+  --wb-status-height: 22px;
+  --wb-header: 32px;
+  --wb-group: 28px;
+  --wb-row: 22px;
+  --wb-action: 22px;
+  --wb-icon: 16px;
+  --wb-radius: 4px;
+  --vscode-strokeThickness: 1px;
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+html,
+body,
+#app {
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+body {
+  font: var(--vscode-font-weight) var(--vscode-font-size)/var(--wb-line) var(--vscode-font-family);
+  background: var(--vscode-editor-background);
+  color: var(--vscode-foreground);
+}
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+h3 {
+  font-size: inherit;
+  font-weight: var(--wb-weight);
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+  margin: 0;
+}
+button {
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+button,
+select,
+input[type='checkbox'] {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+input,
+select {
+  background: var(--vscode-input-background);
+  border: 1px solid var(--vscode-input-border);
+  border-radius: var(--wb-radius);
+  accent-color: var(--vscode-focusBorder);
+}
+select {
+  height: var(--wb-row);
+  font-size: var(--wb-small);
+  padding-inline: var(--wb-gap);
+  background: var(--vscode-dropdown-background);
+  border-color: var(--vscode-dropdown-border);
+}
+input::placeholder {
+  color: var(--vscode-input-placeholderForeground);
+}
+:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+::selection {
+  background: var(--vscode-editor-selectionBackground);
+}
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--vscode-scrollbarSlider-background);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--vscode-scrollbarSlider-hoverBackground);
+}
+::-webkit-scrollbar-thumb:active {
+  background: var(--vscode-scrollbarSlider-activeBackground);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition: none !important;
+    animation: none !important;
+  }
+}
