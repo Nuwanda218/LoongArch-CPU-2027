@@ -1,0 +1,379 @@
+{
+  "schema_version": "1.0",
+  "file": "control_signals.json",
+  "description": "控制信号的产生位置、传递路径、消费位置与逐指令取值。instruction_matrix 是 ID 级控制生成的权威真值表；derived_signals 描述冒险/前递/门控等组合逻辑。",
+  "conventions": {
+    "alu_op": "沿用 defines.v 的内部 aluop 编码：0x18 ADD_W，0x19 ADDI_W，0x1A OR，0x1C ANDI，0x1D ORI，0x1E XOR，0x11 SLL，0x27 SLTU，0x05 LU12I_W，0x9B PCADDU12I，0x90 LD_B，0x92 LD_W，0x98 ST_B，0x9A ST_W，0x00 空操作。",
+    "mem_size": "0b00=字，0b01=字节。",
+    "wb_sel": "0=ALU 结果，1=载入值。",
+    "imm_sel": "0=零扩展 12 位，1=符号扩展 12 位，2=imm20<<12。",
+    "src1_sel": "0=rd1，1=PC。",
+    "src2_sel": "0=寄存器 rd2，1=立即数。",
+    "ra2_sel": "0=rk，1=rd。",
+    "branch_op": "0=eq，1=ne，2=geu。",
+    "dont_care": "控制矩阵中 X 表示该指令不使用该信号，实现时填 0 以保证安全。"
+  },
+  "instruction_matrix": [
+    { "instruction": "add_w", "alu_op": "0x18", "wreg": 1, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": 0, "imm_sel": "X", "src1_sel": 0, "src2_sel": 0, "ra2_sel": 0, "rs1_use": 1, "rs2_use": 1, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "or", "alu_op": "0x1A", "wreg": 1, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": 0, "imm_sel": "X", "src1_sel": 0, "src2_sel": 0, "ra2_sel": 0, "rs1_use": 1, "rs2_use": 1, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "xor", "alu_op": "0x1E", "wreg": 1, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": 0, "imm_sel": "X", "src1_sel": 0, "src2_sel": 0, "ra2_sel": 0, "rs1_use": 1, "rs2_use": 1, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "sll_w", "alu_op": "0x11", "wreg": 1, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": 0, "imm_sel": "X", "src1_sel": 0, "src2_sel": 0, "ra2_sel": 0, "rs1_use": 1, "rs2_use": 1, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "addi_w", "alu_op": "0x19", "wreg": 1, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": 0, "imm_sel": "1", "src1_sel": 0, "src2_sel": 1, "ra2_sel": 0, "rs1_use": 1, "rs2_use": 0, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "andi", "alu_op": "0x1C", "wreg": 1, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": 0, "imm_sel": "0", "src1_sel": 0, "src2_sel": 1, "ra2_sel": 0, "rs1_use": 1, "rs2_use": 0, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "ori", "alu_op": "0x1D", "wreg": 1, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": 0, "imm_sel": "0", "src1_sel": 0, "src2_sel": 1, "ra2_sel": 0, "rs1_use": 1, "rs2_use": 0, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "sltui", "alu_op": "0x27", "wreg": 1, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": 0, "imm_sel": "1", "src1_sel": 0, "src2_sel": 1, "ra2_sel": 0, "rs1_use": 1, "rs2_use": 0, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "lu12i_w", "alu_op": "0x05", "wreg": 1, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": 0, "imm_sel": "2", "src1_sel": 0, "src2_sel": 1, "ra2_sel": 0, "rs1_use": 0, "rs2_use": 0, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "pcaddu12i", "alu_op": "0x9B", "wreg": 1, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": 0, "imm_sel": "2", "src1_sel": 1, "src2_sel": 1, "ra2_sel": 0, "rs1_use": 0, "rs2_use": 0, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "ld_b", "alu_op": "0x90", "wreg": 1, "mem_read": 1, "mem_write": 0, "mem_size": "0b01", "mem_signed": 1, "wb_sel": 1, "imm_sel": "1", "src1_sel": 0, "src2_sel": 1, "ra2_sel": 0, "rs1_use": 1, "rs2_use": 0, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "ld_w", "alu_op": "0x92", "wreg": 1, "mem_read": 1, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": 1, "imm_sel": "1", "src1_sel": 0, "src2_sel": 1, "ra2_sel": 0, "rs1_use": 1, "rs2_use": 0, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "st_b", "alu_op": "0x98", "wreg": 0, "mem_read": 0, "mem_write": 1, "mem_size": "0b01", "mem_signed": 0, "wb_sel": "X", "imm_sel": "1", "src1_sel": 0, "src2_sel": 1, "ra2_sel": 1, "rs1_use": 1, "rs2_use": 1, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "st_w", "alu_op": "0x9A", "wreg": 0, "mem_read": 0, "mem_write": 1, "mem_size": "0b00", "mem_signed": 0, "wb_sel": "X", "imm_sel": "1", "src1_sel": 0, "src2_sel": 1, "ra2_sel": 1, "rs1_use": 1, "rs2_use": 1, "is_branch": 0, "branch_op": "X", "halt": 0 },
+    { "instruction": "beq", "alu_op": "0x00", "wreg": 0, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": "X", "imm_sel": "X", "src1_sel": 0, "src2_sel": 0, "ra2_sel": 1, "rs1_use": 1, "rs2_use": 1, "is_branch": 1, "branch_op": "0", "halt": 0 },
+    { "instruction": "bne", "alu_op": "0x00", "wreg": 0, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": "X", "imm_sel": "X", "src1_sel": 0, "src2_sel": 0, "ra2_sel": 1, "rs1_use": 1, "rs2_use": 1, "is_branch": 1, "branch_op": "1", "halt": 0 },
+    { "instruction": "bgeu", "alu_op": "0x00", "wreg": 0, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": "X", "imm_sel": "X", "src1_sel": 0, "src2_sel": 0, "ra2_sel": 1, "rs1_use": 1, "rs2_use": 1, "is_branch": 1, "branch_op": "2", "halt": 0 },
+    { "instruction": "trap", "alu_op": "0x00", "wreg": 0, "mem_read": 0, "mem_write": 0, "mem_size": "0b00", "mem_signed": 0, "wb_sel": "X", "imm_sel": "X", "src1_sel": 0, "src2_sel": 0, "ra2_sel": 0, "rs1_use": 0, "rs2_use": 0, "is_branch": 0, "branch_op": "X", "halt": 1 }
+  ],
+  "signals": [
+    {
+      "id": "CTRL_ALU_OP",
+      "name": "alu_op",
+      "width": 8,
+      "producer": { "component": "C_ID_CTRL", "port": "alu_op" },
+      "registered_in": "C_PR_IDEXE",
+      "consumers": [{ "component": "C_EXE_ALU", "port": "op" }],
+      "generation": "按 instruction_matrix.alu_op 查表；多选一或组合逻辑。",
+      "bubble_value": "0x00",
+      "implementation": "partial",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "57-65" }],
+      "notes": "现有实现只对 andi 置 0x1C。"
+    },
+    {
+      "id": "CTRL_WREG",
+      "name": "wreg",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "wreg" },
+      "registered_in": "C_PR_IDEXE → C_PR_EXMEM → C_PR_MEMWB",
+      "consumers": [
+        { "component": "C_PR_IDEXE", "port": "in_wreg" },
+        { "component": "C_WB_WEGATE", "port": "wreg" }
+      ],
+      "generation": "除 st.b/st.w/beq/bne/bgeu/trap 外均为 1。",
+      "bubble_value": "0",
+      "implementation": "partial",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "68" }],
+      "notes": ""
+    },
+    {
+      "id": "CTRL_MEM_READ",
+      "name": "mem_read",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "mem_read" },
+      "registered_in": "C_PR_IDEXE → C_PR_EXMEM",
+      "consumers": [
+        { "component": "C_CTRL_HAZARD", "port": "idexe_mem_read" },
+        { "component": "C_CTRL_FWD", "port": "ex_mem_read" }
+      ],
+      "generation": "ld.b、ld.w 为 1，其余为 0。",
+      "bubble_value": "0",
+      "implementation": "planned",
+      "source": [{ "file": "TEMU/temu/src/cpu/i12-type.c", "lines": "54-72" }],
+      "notes": "读取数据 RAM 本身是异步读，mem_read 不作为 RAM 使能，只作为 load 语义与前递限制。"
+    },
+    {
+      "id": "CTRL_MEM_WRITE",
+      "name": "mem_write",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "mem_write" },
+      "registered_in": "C_PR_IDEXE → C_PR_EXMEM",
+      "consumers": [{ "component": "C_MEM_DMEM", "port": "we" }],
+      "generation": "st.b、st.w 为 1，其余为 0。",
+      "bubble_value": "0",
+      "implementation": "planned",
+      "source": [{ "file": "TEMU/temu/src/cpu/i12-type.c", "lines": "74-88" }],
+      "notes": ""
+    },
+    {
+      "id": "CTRL_MEM_SIZE",
+      "name": "mem_size",
+      "width": 2,
+      "producer": { "component": "C_ID_CTRL", "port": "mem_size" },
+      "registered_in": "C_PR_IDEXE → C_PR_EXMEM",
+      "consumers": [{ "component": "C_MEM_BYTE_LANE", "port": "size" }],
+      "generation": "ld.b/st.b 为 0b01，ld.w/st.w 为 0b00，其余填 0。",
+      "bubble_value": "0b00",
+      "implementation": "planned",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/defines.v", "lines": "23" }],
+      "notes": "对应 defines.v 预留的 BSEL_BUS 语义。"
+    },
+    {
+      "id": "CTRL_MEM_SIGNED",
+      "name": "mem_signed",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "mem_signed" },
+      "registered_in": "C_PR_IDEXE → C_PR_EXMEM",
+      "consumers": [{ "component": "C_MEM_BYTE_LANE", "port": "signed" }],
+      "generation": "ld.b 为 1，其余为 0。",
+      "bubble_value": "0",
+      "implementation": "planned",
+      "source": [{ "file": "TEMU/temu/src/cpu/i12-type.c", "lines": "64-72" }],
+      "notes": "目标指令集只有 ld.b，恒符号扩展；信号保留以便扩展 ld.bu。"
+    },
+    {
+      "id": "CTRL_WB_SEL",
+      "name": "wb_sel",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "wb_sel" },
+      "registered_in": "C_PR_IDEXE → C_PR_EXMEM → C_PR_MEMWB",
+      "consumers": [{ "component": "C_WB_MUX", "port": "sel" }],
+      "generation": "ld.b/ld.w 为 1，其余为 0。",
+      "bubble_value": "0",
+      "implementation": "planned",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/defines.v", "lines": "22" }],
+      "notes": "对应 defines.v 预留的 MREG_ENABLE。"
+    },
+    {
+      "id": "CTRL_IMM_SEL",
+      "name": "imm_sel",
+      "width": 2,
+      "producer": { "component": "C_ID_CTRL", "port": "imm_sel" },
+      "registered_in": null,
+      "consumers": [{ "component": "C_ID_IMMGEN", "port": "imm_sel" }],
+      "generation": "andi/ori=0；addi.w/sltui/ld.*/st.*=1；lu12i.w/pcaddu12i=2；其余填 0。",
+      "bubble_value": "0",
+      "implementation": "partial",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "71-72, 83-84" }],
+      "notes": "现有实现只有 id_sext 一位。"
+    },
+    {
+      "id": "CTRL_SRC1_SEL",
+      "name": "src1_sel",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "src1_sel" },
+      "registered_in": "C_PR_IDEXE（作为 src1_from_pc）",
+      "consumers": [
+        { "component": "C_ID_SRC1_MUX", "port": "sel" },
+        { "component": "C_PR_IDEXE", "port": "in_src1_from_pc" }
+      ],
+      "generation": "仅 pcaddu12i 为 1。",
+      "bubble_value": "0",
+      "implementation": "planned",
+      "source": [{ "file": "TEMU/temu/src/cpu/i20-type.c", "lines": "33-37" }],
+      "notes": ""
+    },
+    {
+      "id": "CTRL_SRC2_SEL",
+      "name": "src2_sel",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "src2_sel" },
+      "registered_in": "C_PR_IDEXE",
+      "consumers": [{ "component": "C_EXE_B_MUX", "port": "sel" }],
+      "generation": "3R（add.w/or/xor/sll.w）与分支为 0；I12/I20/ld/st 为 1。",
+      "bubble_value": "0",
+      "implementation": "partial",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "69-70, 90" }],
+      "notes": "现有实现是 id_immsel，只在 ID 级选择并压成一条 src2 通路。"
+    },
+    {
+      "id": "CTRL_RA2_SEL",
+      "name": "ra2_sel",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "ra2_sel" },
+      "registered_in": null,
+      "consumers": [{ "component": "C_ID_RA2_MUX", "port": "sel" }],
+      "generation": "st.b/st.w/beq/bne/bgeu 为 1；其余为 0。",
+      "bubble_value": "0",
+      "implementation": "planned",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/defines.v", "lines": "18" }],
+      "notes": "对应 defines.v 预留的 RT_ENABLE。"
+    },
+    {
+      "id": "CTRL_RS1_USE",
+      "name": "rs1_use",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "rs1_use" },
+      "registered_in": "C_PR_IDEXE",
+      "consumers": [
+        { "component": "C_CTRL_HAZARD", "port": "id_rs1_use" },
+        { "component": "C_CTRL_FWD", "port": "rs1_use" }
+      ],
+      "generation": "lu12i.w/pcaddu12i/trap 为 0，其余为 1。",
+      "bubble_value": "0",
+      "implementation": "planned",
+      "source": [{ "file": "TEMU/temu/src/cpu/exec.c", "lines": "114-138" }],
+      "notes": "防止立即数高位被误当作寄存器号引发假暂停/假前递。"
+    },
+    {
+      "id": "CTRL_RS2_USE",
+      "name": "rs2_use",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "rs2_use" },
+      "registered_in": "C_PR_IDEXE",
+      "consumers": [
+        { "component": "C_CTRL_HAZARD", "port": "id_rs2_use" },
+        { "component": "C_CTRL_FWD", "port": "rs2_use" }
+      ],
+      "generation": "3R、st.*、分支为 1；其余为 0。",
+      "bubble_value": "0",
+      "implementation": "planned",
+      "source": [{ "file": "TEMU/temu/src/cpu/branch.c", "lines": "9-21" }],
+      "notes": "store 的 rd 是写数据来源，因此 st.* 的 rs2_use=1。"
+    },
+    {
+      "id": "CTRL_IS_BRANCH",
+      "name": "is_branch",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "is_branch" },
+      "registered_in": "C_PR_IDEXE",
+      "consumers": [{ "component": "C_EXE_BRCMP", "port": "is_branch" }],
+      "generation": "beq/bne/bgeu 为 1。",
+      "bubble_value": "0",
+      "implementation": "planned",
+      "source": [{ "file": "TEMU/temu/src/cpu/branch.c", "lines": "23-45" }],
+      "notes": ""
+    },
+    {
+      "id": "CTRL_BRANCH_OP",
+      "name": "branch_op",
+      "width": 2,
+      "producer": { "component": "C_ID_CTRL", "port": "branch_op" },
+      "registered_in": "C_PR_IDEXE",
+      "consumers": [{ "component": "C_EXE_BRCMP", "port": "op" }],
+      "generation": "beq=0，bne=1，bgeu=2。",
+      "bubble_value": "0",
+      "implementation": "planned",
+      "source": [{ "file": "TEMU/temu/src/cpu/branch.c", "lines": "23-45" }],
+      "notes": ""
+    },
+    {
+      "id": "CTRL_HALT",
+      "name": "halt",
+      "width": 1,
+      "producer": { "component": "C_ID_CTRL", "port": "halt" },
+      "registered_in": null,
+      "consumers": [{ "component": "C_CTRL_HAZARD", "port": "halt_req" }],
+      "generation": "halt = is_trap && valid。halt_req 由 C_CTRL_HAZARD 转为粘滞 halted 状态。",
+      "bubble_value": "0",
+      "implementation": "planned",
+      "source": [{ "file": "TEMU/temu/src/cpu/special.c", "lines": "24-31" }],
+      "notes": "trap 规范字 0x80000000。"
+    }
+  ],
+  "derived_signals": [
+    {
+      "id": "DERIVED_HALTED",
+      "name": "halted",
+      "width": 1,
+      "producer": { "component": "C_CTRL_HAZARD", "port": "halted" },
+      "consumers": [],
+      "rule": "halt_req 上升且当拍 br_taken=0 时 halted<=1 并保持，直到复位；br_taken=1 时不置 halted（更老的分支否决 ID 中的 trap）。halted 后持续冻结。",
+      "implementation": "planned",
+      "source": [{ "file": "gui/docs/cpu-architecture/architecture.md", "lines": "6.4" }],
+      "notes": "粘滞状态防止 trap 清空流水线后下一拍恢复取指；只用于 GUI/调试观察。"
+    },
+    {
+      "id": "DERIVED_BR_TAKEN",
+      "name": "br_taken",
+      "width": 1,
+      "producer": { "component": "C_EXE_BRCMP", "port": "taken" },
+      "consumers": [
+        { "component": "C_IF_NPC_MUX", "port": "sel_taken" },
+        { "component": "C_CTRL_HAZARD", "port": "br_taken" }
+      ],
+      "rule": "taken = is_branch && ((branch_op==0 && a==b) || (branch_op==1 && a!=b) || (branch_op==2 && a>=b))",
+      "implementation": "planned",
+      "source": [{ "file": "TEMU/temu/src/cpu/branch.c", "lines": "23-45" }],
+      "notes": "a=前递后的 rj，b=前递后的 rd；bgeu 为无符号比较。"
+    },
+    {
+      "id": "DERIVED_FWD_A",
+      "name": "fwd_a_sel",
+      "width": 2,
+      "producer": { "component": "C_CTRL_FWD", "port": "fwd_a_sel" },
+      "consumers": [{ "component": "C_EXE_FWD_A", "port": "sel" }],
+      "rule": "if (!src1_from_pc && rs1_use && ex_wreg && ex_wa!=0 && !ex_mem_read && ex_wa==rs1) 2; else if (wb_wreg && wb_wa!=0 && wb_wa==rs1) 1; else 0",
+      "implementation": "planned",
+      "source": [{ "file": "gui/docs/cpu-architecture/architecture.md", "lines": "6.1" }],
+      "notes": "EXE/MEM 优先级高于 MEM/WB；load 不提供 ALU 结果前递。"
+    },
+    {
+      "id": "DERIVED_FWD_B",
+      "name": "fwd_b_sel",
+      "width": 2,
+      "producer": { "component": "C_CTRL_FWD", "port": "fwd_b_sel" },
+      "consumers": [{ "component": "C_EXE_FWD_B", "port": "sel" }],
+      "rule": "if (rs2_use && ex_wreg && ex_wa!=0 && !ex_mem_read && ex_wa==rs2) 2; else if (wb_wreg && wb_wa!=0 && wb_wa==rs2) 1; else 0",
+      "implementation": "planned",
+      "source": [{ "file": "gui/docs/cpu-architecture/architecture.md", "lines": "6.1" }],
+      "notes": "同一通路服务 3R 的 rk、store 的 rd 与分支的第二操作数。"
+    },
+    {
+      "id": "DERIVED_PC_WE",
+      "name": "pc_write_en",
+      "width": 1,
+      "producer": { "component": "C_CTRL_HAZARD", "port": "pc_write_en" },
+      "consumers": [{ "component": "C_IF_PC", "port": "write_en" }],
+      "rule": "br_taken → 1；halted → 0；stall → 0；否则 1。",
+      "implementation": "planned",
+      "source": [{ "file": "gui/docs/cpu-architecture/architecture.md", "lines": "6.2-6.4" }],
+      "notes": ""
+    },
+    {
+      "id": "DERIVED_IFID_WE",
+      "name": "ifid_write_en",
+      "width": 1,
+      "producer": { "component": "C_CTRL_HAZARD", "port": "ifid_write_en" },
+      "consumers": [{ "component": "C_PR_IFID", "port": "write_en" }],
+      "rule": "halted → 0；stall → 0；否则 1。",
+      "implementation": "planned",
+      "source": [{ "file": "gui/docs/cpu-architecture/architecture.md", "lines": "6.2-6.4" }],
+      "notes": "分支清空时仍允许写入，但 flush 优先。"
+    },
+    {
+      "id": "DERIVED_IFID_FLUSH",
+      "name": "ifid_flush",
+      "width": 1,
+      "producer": { "component": "C_CTRL_HAZARD", "port": "ifid_flush" },
+      "consumers": [{ "component": "C_PR_IFID", "port": "flush" }],
+      "rule": "br_taken || halted。",
+      "implementation": "planned",
+      "source": [{ "file": "gui/docs/cpu-architecture/architecture.md", "lines": "6.3-6.4" }],
+      "notes": ""
+    },
+    {
+      "id": "DERIVED_IDEXE_FLUSH",
+      "name": "idexe_flush",
+      "width": 1,
+      "producer": { "component": "C_CTRL_HAZARD", "port": "idexe_flush" },
+      "consumers": [{ "component": "C_PR_IDEXE", "port": "flush" }],
+      "rule": "br_taken || halted || stall。",
+      "implementation": "planned",
+      "source": [{ "file": "gui/docs/cpu-architecture/architecture.md", "lines": "6.2-6.4" }],
+      "notes": "载入暂停时 ID/EXE 插入气泡，不锁存 IF/ID 的指令。"
+    },
+    {
+      "id": "DERIVED_STALL",
+      "name": "stall",
+      "width": 1,
+      "producer": { "component": "C_CTRL_HAZARD", "port": "stall" },
+      "consumers": [],
+      "rule": "idexe_valid && idexe_mem_read && idexe_wa!=0 && ((id_rs1_use && idexe_wa==id_rs1) || (id_rs2_use && idexe_wa==id_rs2))",
+      "implementation": "planned",
+      "source": [{ "file": "gui/docs/cpu-architecture/architecture.md", "lines": "6.2" }],
+      "notes": "只用于观察/GUI，无功能消费者。"
+    },
+    {
+      "id": "DERIVED_RF_WE",
+      "name": "rf_we",
+      "width": 1,
+      "producer": { "component": "C_WB_WEGATE", "port": "rf_we" },
+      "consumers": [
+        { "component": "C_ID_REGFILE", "port": "we" },
+        { "component": "C_WB_DEBUG", "port": "wreg" }
+      ],
+      "rule": "rf_we = wreg && valid && (wa != 0)",
+      "implementation": "planned",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/wb_stage.sv", "lines": "26-29" }],
+      "notes": "排除写 $r0，使 debug_wb_rf_wen 与 TEMU golden trace 的记录规则一致。"
+    }
+  ]
+}

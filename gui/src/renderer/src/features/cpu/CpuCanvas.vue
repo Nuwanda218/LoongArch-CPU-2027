@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed } from 'vue'
 import { BASE, DATA, program, hex, stages } from '../../mock/demo'
 import { useWorkbench } from '../../workbench/useWorkbench'
 import IconButton from '../../workbench/IconButton.vue'
+import Datapath from './Datapath.vue'
+import SelectionDetails from './SelectionDetails.vue'
+import { useViewport } from './useViewport'
 import StageDetails from './StageDetails.vue'
 import ViewTabs from '../../workbench/ViewTabs.vue'
 
 const { state, layout, snapshot, observation, selectNode } = useWorkbench()
 const views = [
   { id: 'system', label: 'System' },
-  { id: 'datapath', label: 'Datapath' },
-  { id: 'component', label: 'Component' }
-] as const //创建出三个视图
+  { id: 'datapath', label: 'Datapath' }
+] as const
 
 //定义system图中每个内存区域所需要的数据
 interface SystemMemoryRegion {
@@ -93,7 +95,7 @@ const systemLinks = computed(() => {
       path: `M ${start} ${systemCPU.y + 32} H ${bend} V ${fetchY} H ${end}`
     },
     {
-      label: access ? (store ? 'Store · 4 B' : 'Load · 4 B') : 'Load / Store',
+      label: access ? (store ? 'Store' : 'Load') + ' · ' + access.size + ' B' : 'Load / Store',
       active: !!access,
       y: dataY,
       path:
@@ -120,124 +122,44 @@ const systemRows = computed(() => {
 })
 const mappedKiB = systemBlocks.reduce((sum, block) => sum + block.sizeKiB, 0)
 
-// 三个视图共用 560 × 352 逻辑坐标。连线在节点图层之下，端点对应节点边缘。
-const coreNodes = [
-  { id: 'PC', x: 14, y: 80, w: 66, h: 58, sub: '32-bit' },
-  { id: 'I-MEM', x: 114, y: 80, w: 108, h: 58, sub: '取指接口' },
-  { id: 'Decode', x: 264, y: 80, w: 108, h: 58, sub: '指令译码' },
-  { id: 'Control', x: 438, y: 80, w: 108, h: 58, sub: '控制信号' },
-  { id: 'GPR', x: 114, y: 196, w: 108, h: 68, sub: '32 × 32-bit' },
-  { id: 'ALU', x: 264, y: 188, w: 108, h: 84, sub: '运算单元' },
-  { id: 'D-MEM', x: 438, y: 196, w: 108, h: 68, sub: '数据接口' },
-  { id: 'WB MUX', x: 258, y: 290, w: 120, h: 52, sub: '写回选择' },
-  { id: 'Next PC', x: 114, y: 18, w: 108, h: 36, sub: '' }
-]
-const nodes = computed(() => {
-  //视图中的节点基础元素
-  if (state.canvasView === 'component') {
+const { scale, dragging, magnification, fit, resetView, zoomBy, down, move, up, click } =
+  useViewport()
+const keySignal = computed(() => {
+  const o = observation.value
+  const val = (n?: number): string => (n === undefined ? '—' : hex(n))
+  if (state.stage === 0) return 'Inst  ' + hex(o.event.word)
+  if (!o.spec) return '未知指令'
+  if (state.stage === 1)
     return [
-      { id: 'Operand A', x: 14, y: 60, w: 164, h: 68, sub: '输入 A · 未测量' },
-      { id: 'Operand B', x: 14, y: 224, w: 164, h: 68, sub: '输入 B · 未测量' },
-      { id: 'ALU', x: 234, y: 134, w: 108, h: 84, sub: '功能示意' },
-      { id: 'Result', x: 398, y: 142, w: 148, h: 68, sub: '输出 · 未测量' }
+      o.format,
+      o.spec.control.rs1_use ? 'r' + o.rj : '',
+      o.spec.control.rs2_use ? 'r' + o.ra2 : '',
+      o.imm !== undefined ? 'imm ' + val(o.imm) : ''
     ]
-  }
-  return coreNodes
+      .filter(Boolean)
+      .join('  ·  ')
+  if (state.stage === 2)
+    return o.branch
+      ? 'taken ' + Number(o.branch.taken) + '  →  ' + hex(o.after.pc)
+      : o.operation + '  →  ' + val(o.result)
+  if (state.stage === 3)
+    return o.access
+      ? (o.access.write ? 'W' : 'R') + '  ' + hex(o.access.address) + '  ·  ' + val(o.access.value)
+      : '无数据访存'
+  return o.write ? 'r' + o.rd + '  ←  ' + hex(o.write.value) : 'PC  →  ' + hex(o.after.pc)
 })
-type Wire = {
-  d: string
-  stage: number
-  control?: boolean
-  route?: 'load' | 'aluWrite' | 'gpr' | 'pair'
-}
-const wires = computed<Wire[]>(() => {
-  //视图中的连线基础元素
-  if (state.canvasView === 'component') {
-    return [
-      { d: 'M178 94H206V154H234', stage: 2 },
-      { d: 'M178 258H206V198H234', stage: 2 },
-      { d: 'M342 176H398', stage: 2 }
-    ]
-  }
-  return [
-    { d: 'M80 109H114', stage: 0 },
-    { d: 'M222 109H264', stage: 0 },
-    { d: 'M292 138V166H168V196', stage: 1, route: 'gpr' },
-    { d: 'M372 109H438', stage: 1, control: true },
-    { d: 'M222 208H264', stage: 2, route: 'gpr' },
-    { d: 'M222 252H264', stage: 2, route: 'pair' },
-    { d: 'M372 230H438', stage: 3 },
-    { d: 'M492 264V316H378', stage: 3, route: 'load' },
-    { d: 'M318 264V290', stage: 4, route: 'aluWrite' },
-    { d: 'M258 316H168V264', stage: 4 },
-    { d: 'M61 80V45H114', stage: 0 },
-    { d: 'M114 27H31V80', stage: 0 },
-    { d: 'M492 138V166H318V196', stage: 1, control: true }
-  ]
-})
-const activeNodes = computed(() => {
-  const { access, write } = observation.value
-  if (state.canvasView === 'datapath') {
-    if (observation.value.format === '1RI20') {
-      if (state.stage === 1) return ['Decode', 'Control']
-      if (state.stage === 2) return ['ALU']
-    }
-    if (state.stage === 2 && observation.value.format === '2RI16') return ['GPR', 'ALU', 'Next PC']
-    if (state.stage === 3) return access ? ['D-MEM'] : []
-    if (state.stage === 4) return write ? ['WB MUX', 'GPR'] : []
-  }
-  return (
-    [
-      ['PC', 'I-MEM', 'Next PC'],
-      ['Decode', 'Control', 'GPR'],
-      ['GPR', 'ALU', 'Operand A', 'Operand B', 'Result'],
-      ['D-MEM'],
-      ['WB MUX', 'GPR']
-    ][state.stage] ?? []
-  )
-})
-function wireActive(stage: number, route?: string): boolean {
-  if (state.stage !== stage) return false
-  if (state.canvasView !== 'datapath') return true
-  const { access, write } = observation.value
-  if (route === 'gpr') return observation.value.format !== '1RI20'
-  if (route === 'pair') return ['3R', '2RI16'].includes(observation.value.format)
-  if (stage === 3) return !!access && (route !== 'load' || !access.write)
-  if (stage === 4) return !!write && (route !== 'aluWrite' || !access)
-  return true
-}
-
-function enter(node: string): void {
-  //点击节点
-  selectNode(node)
-  if (node === 'CPU CORE') state.canvasView = 'datapath'
-  else if (node === 'ALU') state.canvasView = 'component'
-}
-
-// 只补偿布局引起的缩放。手动缩放仍作用于整个图，包含标签和连线。
-const paper = ref<HTMLElement>()
-const scale = ref(1)
-const compact = computed(() => scale.value < 0.78)
-const labelSize = computed(() => Math.max(14, Math.min(24, 13 / scale.value)))
-const magnification = computed(() => Math.max(1, state.zoom) * 100 + '%')
-const observer = new ResizeObserver(([entry]) => {
-  if (!entry) return
-  const { width, height } = entry.contentRect
-  scale.value = Math.min(width / 560, height / 352)
-})
-onMounted(() => {
-  if (paper.value) observer.observe(paper.value)
-})
-onBeforeUnmount(() => observer.disconnect())
-function zoomBy(delta: number): void {
-  state.zoom = Math.max(6, Math.min(18, Math.round(state.zoom * 10) + delta)) / 10
-} //生命周期管理
 </script>
 <template>
   <section class="cpu-canvas" data-testid="cpu-canvas" aria-label="CPU 参考逻辑模型">
     <!--根元素 整个组件渲染后成为一个元素-->
     <div class="canvas-header">
       <ViewTabs v-model="state.canvasView" :tabs="views" prefix="view" label="CPU 视图" />
+      <span
+        v-if="state.canvasView === 'datapath'"
+        class="model"
+        title="实验四目标结构 · 含 RTL 待实现部件。数值来自 Mock 与语义推导，淡化仅表示不参与有效结果。"
+        >目标架构 · Mock</span
+      >
       <IconButton
         data-testid="maximize-cpu"
         :icon="layout.focus === 'cpu' ? 'screen-normal' : 'expand'"
@@ -248,18 +170,33 @@ function zoomBy(delta: number): void {
     </div>
     <div
       id="view-content"
+      ref="viewport"
+      :class="{ dragging, zoomed: state.zoom > 1 }"
       class="canvas-viewport"
       role="tabpanel"
       :aria-labelledby="`view-${state.canvasView}`"
       tabindex="0"
+      @wheel.prevent="zoomBy($event.deltaY < 0 ? 1 : -1, $event)"
+      @pointerdown="down"
+      @pointermove="move"
+      @pointerup="up"
+      @pointercancel="up"
+      @lostpointercapture="up"
+      @click.capture="click"
     >
-      <div ref="paper" class="paper" :class="{ 'system-paper': state.canvasView === 'system' }">
+      <div
+        ref="paper"
+        class="paper"
+        :style="{ width: magnification, height: magnification }"
+        :class="{ 'system-paper': state.canvasView === 'system' }"
+      >
+        <Datapath v-if="state.canvasView === 'datapath'" :scale="scale" />
         <svg
+          v-else
           class="diagram"
-          :style="{ width: magnification, height: magnification, fontSize: labelSize + 'px' }"
           viewBox="0 0 560 352"
           role="group"
-          aria-label="可选择的参考 CPU 部件图。按空格或回车检查部件，双击 CPU CORE 或 ALU 进入子视图。"
+          aria-label="可选择的参考 CPU 部件图。按空格或回车检查部件，双击 CPU CORE 进入数据通路。"
         >
           <defs>
             <marker
@@ -275,223 +212,150 @@ function zoomBy(delta: number): void {
             </marker>
           </defs>
           <g
-            :transform="`translate(280 176) scale(${Math.min(1, state.zoom)}) translate(-280 -176)`"
+            v-for="link in systemLinks"
+            :key="link.label"
+            class="system-link"
+            :class="{ lit: link.active }"
           >
-            <!-- System 独立绘制区域 -->
-            <template v-if="state.canvasView === 'system'">
-              <g
-                v-for="link in systemLinks"
-                :key="link.label"
-                class="system-link"
-                :class="{ lit: link.active }"
-              >
-                <path
-                  :d="link.path"
-                  class="wire"
-                  :class="{ active: link.active }"
-                  :marker-end="link.active ? 'url(#wire-arrow)' : undefined"
-                />
-                <text :x="systemMemory.x - 8" :y="link.y - 8" text-anchor="end">
-                  {{ link.label }}
-                </text>
-              </g>
-              <!-- CPU核心 -->
-              <g
-                class="system-cpu"
-                role="button"
-                tabindex="0"
-                aria-label="CPU CORE，双击进入 Datapath"
-                data-testid="node-CPU CORE"
-                :class="{ selected: state.selectedNode === 'CPU CORE' }"
-                :transform="`translate(${systemCPU.x} ${systemCPU.y})`"
-                @click="selectNode('CPU CORE')"
-                @dblclick="enter('CPU CORE')"
-                @keydown.enter.prevent="enter('CPU CORE')"
-                @keydown.space.prevent="selectNode('CPU CORE')"
-              >
-                <rect
-                  x="0"
-                  y="0"
-                  :width="systemCPU.width"
-                  :height="systemCPU.height"
-                  rx="3"
-                  class="shape"
-                />
-                <text :x="systemCPU.width / 2" y="30" text-anchor="middle" class="cpu-title">
-                  CPU CORE
-                </text>
-                <text
-                  :x="systemCPU.width / 2"
-                  y="50"
-                  text-anchor="middle"
-                  class="signal-label cpu-caption"
-                >
-                  LoongArch32
-                </text>
-                <!--分隔线-->
-                <line x1="12" y1="70" :x2="systemCPU.width - 12" y2="70" class="wire" />
+            <path
+              :d="link.path"
+              class="wire"
+              :class="{ active: link.active }"
+              :marker-end="link.active ? 'url(#wire-arrow)' : undefined"
+            />
+            <text :x="systemMemory.x - 8" :y="link.y - 8" text-anchor="end">
+              {{ link.label }}
+            </text>
+          </g>
+          <!-- CPU核心 -->
+          <g
+            class="system-cpu"
+            role="button"
+            tabindex="0"
+            aria-label="CPU CORE，双击进入 Datapath"
+            data-testid="node-CPU CORE"
+            :class="{ selected: state.selectedNode === 'CPU CORE' }"
+            :transform="`translate(${systemCPU.x} ${systemCPU.y})`"
+            @click="selectNode('CPU CORE')"
+            @dblclick="state.canvasView = 'datapath'"
+            @keydown.enter.prevent="state.canvasView = 'datapath'"
+            @keydown.space.prevent="selectNode('CPU CORE')"
+          >
+            <rect
+              x="0"
+              y="0"
+              :width="systemCPU.width"
+              :height="systemCPU.height"
+              rx="3"
+              class="shape"
+            />
+            <text :x="systemCPU.width / 2" y="30" text-anchor="middle" class="cpu-title">
+              CPU CORE
+            </text>
+            <text
+              :x="systemCPU.width / 2"
+              y="50"
+              text-anchor="middle"
+              class="signal-label cpu-caption"
+            >
+              LoongArch32
+            </text>
+            <!--分隔线-->
+            <line x1="12" y1="70" :x2="systemCPU.width - 12" y2="70" class="wire" />
 
-                <!--PC名称-->
-                <text x="12" y="94" class="signal-label cpu-caption">PC</text>
-                <!--PC值后续接入观察状态-->
-                <text :x="systemCPU.width - 12" y="94" text-anchor="end" class="signal-label">
-                  <title>当前架构 PC · 下一条指令地址</title>
-                  {{ hex(snapshot.pc) }}
-                </text>
-              </g>
-              <!-- 整个内存空间 -->
-              <g
-                class="system-memory"
-                :transform="`translate(${systemMemory.x} ${systemMemory.y})`"
-              >
-                <text x="0" y="-16" class="memory-title">MEMORY</text>
-                <text :x="systemMemory.width" y="-16" text-anchor="end" class="memory-caption">
-                  {{ mappedKiB }} KiB · 映射区域
-                </text>
-                <!--两个内存块的位置-->
-                <g
-                  v-for="block in systemBlocks"
-                  :key="block.id"
-                  class="memory-block"
-                  :class="{
-                    lit: block.id === 'TEXT' || !!observation.access,
-                    selected: state.selectedNode === block.id
-                  }"
-                  role="button"
-                  tabindex="0"
-                  :aria-label="block.label"
-                  :data-testid="`node-${block.id}`"
-                  :transform="`translate(0 ${block.offsetY})`"
-                  @click="selectNode(block.id)"
-                  @keydown.enter.prevent="selectNode(block.id)"
-                  @keydown.space.prevent="selectNode(block.id)"
-                >
-                  <rect
-                    x="0"
-                    :y="0"
-                    :width="systemMemory.width"
-                    :height="systemMemory.regionHeight"
-                    class="shape"
-                  />
-                  <!--内存块的标签-->
-                  <text x="10" y="22" class="memory-title">
-                    {{ block.label }}
-                  </text>
-
-                  <text
-                    :x="systemMemory.width - 10"
-                    y="22"
-                    text-anchor="end"
-                    class="memory-caption"
-                  >
-                    {{ block.sizeKiB }} KiB
-                  </text>
-                  <g
-                    v-for="(row, i) in systemRows[block.id]"
-                    :key="row.address"
-                    class="memory-row"
-                    :class="{ lit: row.active }"
-                    :transform="`translate(0 ${firstRowY + i * rowGap})`"
-                  >
-                    <title>{{ hex(row.address) }} · {{ row.value }}</title>
-                    <rect
-                      v-if="row.active"
-                      x="1"
-                      y="-15"
-                      :width="systemMemory.width - 2"
-                      :height="rowGap"
-                    />
-                    <text x="10">{{ hex(row.address).slice(2) }}</text>
-                    <text x="87">{{ row.value }}</text>
-                  </g>
-                  <text
-                    :x="systemMemory.width / 2"
-                    y="118"
-                    text-anchor="middle"
-                    class="memory-caption"
-                  >
-                    …
-                  </text>
-                  <!--当前区域的起始地址-->
-                  <text x="-8" y="0" dy="0.35em" text-anchor="end" class="boundary">
-                    {{ hex(block.start) }}
-                  </text>
-                  <!--DATA区域的结束地址-->
-                  <text
-                    v-if="block.id === 'DATA'"
-                    x="-8"
-                    :y="systemMemory.regionHeight"
-                    dy="0.35em"
-                    text-anchor="end"
-                    class="boundary"
-                  >
-                    {{ hex(block.endExclusive) }}
-                  </text>
-                </g>
-              </g>
-            </template>
-
-            <!-- Datapath 和 Component 的共用绘制区域-->
-            <template v-else>
-              <path
-                v-for="(wire, index) in wires"
-                :key="index"
-                :d="wire.d"
-                class="wire"
-                :class="{ active: wireActive(wire.stage, wire.route), control: wire.control }"
-                marker-end="url(#wire-arrow)"
+            <!--PC名称-->
+            <text x="12" y="94" class="signal-label cpu-caption">PC</text>
+            <!-- 当前架构 PC 和取指观察地址可不同 -->
+            <text :x="systemCPU.width - 12" y="94" text-anchor="end" class="signal-label">
+              <title>当前架构 PC · 下一条指令地址</title>
+              {{ hex(snapshot.pc) }}
+            </text>
+          </g>
+          <!-- 整个内存空间 -->
+          <g class="system-memory" :transform="`translate(${systemMemory.x} ${systemMemory.y})`">
+            <text x="0" y="-16" class="memory-title">MEMORY</text>
+            <text :x="systemMemory.width" y="-16" text-anchor="end" class="memory-caption">
+              {{ mappedKiB }} KiB · 映射区域
+            </text>
+            <!--两个内存块的位置-->
+            <g
+              v-for="block in systemBlocks"
+              :key="block.id"
+              class="memory-block"
+              :class="{
+                lit: block.id === 'TEXT' || !!observation.access,
+                selected: state.selectedNode === block.id
+              }"
+              role="button"
+              tabindex="0"
+              :aria-label="block.label"
+              :data-testid="`node-${block.id}`"
+              :transform="`translate(0 ${block.offsetY})`"
+              @click="selectNode(block.id)"
+              @keydown.enter.prevent="selectNode(block.id)"
+              @keydown.space.prevent="selectNode(block.id)"
+            >
+              <rect
+                x="0"
+                :y="0"
+                :width="systemMemory.width"
+                :height="systemMemory.regionHeight"
+                class="shape"
               />
-              <g
-                v-for="node in nodes"
-                :key="node.id"
-                class="node"
-                :transform="`translate(${node.x} ${node.y})`"
-                :class="{
-                  active: activeNodes.includes(node.id),
-                  selected: state.selectedNode === node.id
-                }"
-                role="button"
-                tabindex="0"
-                :aria-label="`检查部件 ${node.id} ${node.sub}`"
-                :aria-pressed="state.selectedNode === node.id"
-                :data-testid="`node-${node.id}`"
-                @click="selectNode(node.id)"
-                @dblclick="enter(node.id)"
-                @keydown.enter.prevent="selectNode(node.id)"
-                @keydown.space.prevent="selectNode(node.id)"
-              >
-                <title>{{ node.id }} {{ node.sub }}</title>
-                <path
-                  v-if="node.id === 'ALU'"
-                  class="shape"
-                  d="M0 0L108 15V69L0 84V54L12 42L0 30Z"
-                />
-                <rect v-else class="shape" :width="node.w" :height="node.h" rx="3" />
-                <text
-                  :x="node.w / 2"
-                  :y="node.h / 2"
-                  :dy="!compact && node.sub ? '-0.2em' : '0.35em'"
-                >
-                  {{ node.id }}
-                </text>
-                <text
-                  v-if="!compact && node.sub"
-                  class="node-sub"
-                  :x="node.w / 2"
-                  :y="node.h / 2"
-                  dy="1.1em"
-                >
-                  {{ node.sub }}
-                </text>
-              </g>
-              <text v-if="state.canvasView === 'datapath'" x="14" y="165" class="signal-label">
-                {{ hex(observation.event.pc) }}
+              <!--内存块的标签-->
+              <text x="10" y="22" class="memory-title">
+                {{ block.label }}
               </text>
-            </template>
+
+              <text :x="systemMemory.width - 10" y="22" text-anchor="end" class="memory-caption">
+                {{ block.sizeKiB }} KiB
+              </text>
+              <g
+                v-for="(row, i) in systemRows[block.id]"
+                :key="row.address"
+                class="memory-row"
+                :class="{ lit: row.active }"
+                :transform="`translate(0 ${firstRowY + i * rowGap})`"
+              >
+                <title>{{ hex(row.address) }} · {{ row.value }}</title>
+                <rect
+                  v-if="row.active"
+                  x="1"
+                  y="-15"
+                  :width="systemMemory.width - 2"
+                  :height="rowGap"
+                />
+                <text x="10">{{ hex(row.address).slice(2) }}</text>
+                <text x="87">{{ row.value }}</text>
+              </g>
+              <text :x="systemMemory.width / 2" y="118" text-anchor="middle" class="memory-caption">
+                …
+              </text>
+              <!--当前区域的起始地址-->
+              <text x="-8" y="0" dy="0.35em" text-anchor="end" class="boundary">
+                {{ hex(block.start) }}
+              </text>
+              <!--DATA区域的结束地址-->
+              <text
+                v-if="block.id === 'DATA'"
+                x="-8"
+                :y="systemMemory.regionHeight"
+                dy="0.35em"
+                text-anchor="end"
+                class="boundary"
+              >
+                {{ hex(block.endExclusive) }}
+              </text>
+            </g>
           </g>
         </svg>
       </div>
     </div>
+    <SelectionDetails
+      v-if="(layout.focus === 'cpu' || !layout.inspector) && state.selectedNode"
+      :key="state.selectedNode"
+      class="floating"
+    />
     <div class="canvas-meta">
       <span
         v-if="state.canvasView === 'system'"
@@ -502,8 +366,18 @@ function zoomBy(delta: number): void {
         <span class="address-kind">虚拟</span> <code>{{ hex(mappedAddress) }}</code> →
         <span class="address-kind">物理</span> <code>{{ hex(mappedAddress & 0x7fffffff) }}</code>
       </span>
-      <span v-else />
-      <div class="zoom-controls">
+      <code v-else class="mapping summary" :title="keySignal" data-testid="key-signal">{{
+        keySignal
+      }}</code>
+      <div class="zoom-controls" title="滚轮缩放 · 拖动平移 · 100% 为适合画布">
+        <IconButton
+          v-if="state.canvasView === 'datapath'"
+          icon="eye"
+          label="查看完整硬件结构"
+          data-testid="full-graph"
+          :active="state.fullGraph"
+          @click="state.fullGraph = !state.fullGraph"
+        />
         <IconButton
           icon="minus"
           label="缩小画布"
@@ -511,15 +385,12 @@ function zoomBy(delta: number): void {
           @click="zoomBy(-1)"
         />
         <span>{{ Math.round(state.zoom * 100) }}%</span>
-        <IconButton icon="plus" label="放大画布" :disabled="state.zoom >= 1.8" @click="zoomBy(1)" />
-        <IconButton icon="reset" label="适合画布" @click="state.zoom = 1" />
+        <IconButton icon="plus" label="放大画布" :disabled="state.zoom >= 8" @click="zoomBy(1)" />
+        <IconButton icon="target" label="适合画布" @click="fit" />
+        <IconButton icon="reset" label="重置视图" @click="resetView" />
       </div>
     </div>
-    <div
-      v-if="state.canvasView !== 'system'"
-      class="canvas-foot"
-      :class="{ 'with-details': state.canvasView === 'datapath' }"
-    >
+    <div v-if="state.canvasView === 'datapath'" class="canvas-foot with-details">
       <div
         class="instruction"
         :title="`${observation.preview ? '首条预览' : '最近提交'} · ${observation.event.asm} · 逻辑执行`"
@@ -545,7 +416,7 @@ function zoomBy(delta: number): void {
           ></vscode-button
         >
       </div>
-      <StageDetails v-if="state.canvasView === 'datapath'" />
+      <StageDetails />
     </div>
   </section>
 </template>
@@ -602,6 +473,7 @@ function zoomBy(delta: number): void {
   fill: var(--vscode-descriptionForeground);
 }
 .cpu-canvas {
+  position: relative;
   container: cpu / size;
   display: flex;
   flex-direction: column;
@@ -637,19 +509,62 @@ function zoomBy(delta: number): void {
   background-image: radial-gradient(var(--wb-grid) 0.7px, transparent 0.8px);
   background-size: 16px 16px;
 }
-.paper {
-  width: 100%;
-  height: 100%;
-  min-width: 260px;
-  min-height: 164px;
+
+.canvas-viewport {
+  touch-action: none;
+  user-select: none;
+  overscroll-behavior: contain;
 }
-.system-paper {
-  min-width: 430px;
-  min-height: 270px;
+.zoomed {
+  cursor: grab;
+}
+.dragging,
+.dragging :deep(*) {
+  cursor: grabbing !important;
+}
+.paper {
+  margin: auto;
+  flex: none;
+}
+.canvas-viewport {
+  display: flex;
 }
 .diagram {
+  width: 100%;
+  height: 100%;
   display: block;
-  user-select: none;
+}
+.floating {
+  position: absolute;
+  right: 6px;
+  top: var(--wb-header);
+  width: min(260px, 65%);
+  max-height: 48%;
+  z-index: 2;
+  border: 1px solid var(--vscode-focusBorder);
+}
+.model {
+  font-size: var(--wb-small);
+  color: var(--vscode-descriptionForeground);
+  margin-left: auto;
+  white-space: nowrap;
+}
+.mapping {
+  color: var(--cpu-value);
+}
+@container cpu (width<350px) {
+  .model {
+    display: none;
+  }
+  .zoom-controls {
+    gap: 2px;
+  }
+  .canvas-meta {
+    padding-inline: 4px;
+  }
+  .summary {
+    font-size: 11px;
+  }
 }
 .wire,
 .shape {
@@ -665,47 +580,8 @@ function zoomBy(delta: number): void {
   stroke: var(--cpu-data);
   stroke-width: 2;
 }
-.wire.control {
-  stroke: var(--cpu-control);
-  stroke-dasharray: 5 4;
-}
-.node {
-  cursor: pointer;
-  outline: none;
-}
 .shape {
   fill: var(--cpu-node);
-}
-.node.active .shape {
-  fill: var(--cpu-active-bg);
-  stroke: var(--cpu-data);
-  stroke-width: 1.5;
-}
-.node.selected .shape {
-  stroke: var(--wb-accent-text);
-  stroke-width: 2;
-}
-.node:hover .shape {
-  stroke: var(--wb-bright);
-}
-.node:focus-visible .shape {
-  stroke: var(--wb-bright);
-  stroke-dasharray: 4 2;
-  stroke-width: 2;
-}
-.node text {
-  text-anchor: middle;
-  font-weight: var(--wb-weight);
-  fill: var(--vscode-foreground);
-  pointer-events: none;
-}
-.node .node-sub {
-  fill: var(--vscode-descriptionForeground);
-  font-size: 0.86em;
-  font-weight: var(--vscode-font-weight);
-}
-.node.active text {
-  fill: var(--cpu-data);
 }
 .signal-label {
   font-family: var(--wb-mono);
@@ -813,11 +689,9 @@ function zoomBy(delta: number): void {
   .stages vscode-button::part(base) {
     min-height: 22px;
   }
-  .paper:not(.system-paper) {
-    min-height: 114px;
-  }
+
   .with-details {
-    height: 45cqh;
+    height: max(85px, 45cqh);
   }
 }
 </style>

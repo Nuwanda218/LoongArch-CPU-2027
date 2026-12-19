@@ -8,7 +8,6 @@ export interface DemoEvent {
   asm: string
   word: number
   description: string
-  node: string
   write?: [number, number]
   memory?: number
   skipped?: boolean
@@ -21,69 +20,59 @@ const image: DemoEvent[] = [
     word: 0x1500020c,
     asm: 'lu12i.w  $t0, 0x80010',
     description: '建立示例数据地址',
-    node: 'GPR',
     write: [12, DATA]
   },
   {
     word: 0x0280140d,
     asm: 'addi.w   $t1, $zero, 5',
     description: '载入常数 5',
-    node: 'ALU',
     write: [13, 5]
   },
   {
     word: 0x02800c0e,
     asm: 'addi.w   $t2, $zero, 3',
     description: '载入常数 3',
-    node: 'ALU',
     write: [14, 3]
   },
   {
     word: 0x001039af,
     asm: 'add.w    $t3, $t1, $t2',
     description: '将示例操作数相加',
-    node: 'ALU',
     write: [15, 8]
   },
   {
     word: 0x2980018f,
     asm: 'st.w     $t3, $t0, 0',
     description: '写入示例内存',
-    node: 'D-MEM',
     memory: 8
   },
   {
     word: 0x28800190,
     asm: 'ld.w     $t4, $t0, 0',
     description: '读取示例内存',
-    node: 'D-MEM',
     write: [16, 8]
   },
   {
     word: 0x02800204,
     asm: 'addi.w   $a0, $t4, 0',
     description: '复制示例结果',
-    node: 'GPR',
     write: [4, 8]
   },
   {
     word: 0x580009f0,
     asm: 'beq      $t3, $t4, 8',
-    description: '结果相等，跳过失败路径',
-    node: 'Next PC'
+    description: '结果相等，跳过失败路径'
   },
   {
     word: 0x02bffc05,
     asm: 'addi.w   $a1, $zero, -1',
     description: '失败路径',
-    node: 'ALU',
     skipped: true
   },
   {
     word: 0x02800405,
     asm: 'addi.w   $a1, $zero, 1',
     description: '演示序列结束',
-    node: 'GPR',
     write: [5, 1]
   }
 ]
@@ -206,7 +195,7 @@ export const files: DemoFile[] = [
     language: 'Markdown · 示例',
     mark: 'M',
     lines: [
-      '# TEMU Studio',
+      '# TEMU GUI',
       '',
       'LoongArch32 Interactive CPU Laboratory',
       '',

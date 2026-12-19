@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
-import { BASE, DATA, events, hex } from '../mock/demo'
+import { BASE, DATA, events, hex, snapshots } from '../mock/demo'
 import { useWorkbench, type Panel } from './useWorkbench'
 import ViewTabs from './ViewTabs.vue'
 import IconButton from './IconButton.vue'
-const { state, layout, snapshot, command, seek, log } = useWorkbench()
+const { state, layout, snapshot, previous, command, seek, log } = useWorkbench()
 const tabs: { id: Panel; label: string }[] = [
   { id: 'terminal', label: 'TERMINAL' },
   { id: 'memory', label: 'MEMORY' },
@@ -128,7 +128,12 @@ watch(() => (state.panel === 'terminal' ? state.logs.at(-1) : state.panel), reve
             <tr
               v-for="offset in [0, 4, 8, 12]"
               :key="offset"
-              :class="{ changed: offset === 0 && snapshot.memory !== 0 }"
+              :class="{ changed: offset === 0 && snapshot.memory !== previous.memory }"
+              :title="
+                offset === 0 && snapshot.memory !== previous.memory
+                  ? hex(previous.memory) + ' → ' + hex(snapshot.memory)
+                  : undefined
+              "
             >
               <td>{{ hex(DATA + offset) }}</td>
               <td>{{ hex((DATA + offset) & 0x7fffffff) }}</td>
@@ -148,13 +153,31 @@ watch(() => (state.panel === 'terminal' ? state.logs.at(-1) : state.panel), reve
         </table>
       </template>
       <template v-else-if="state.panel === 'timeline'">
-        <p class="panel-note">固定演示快照 · 仅可浏览已播放的位置，不是后端反向执行</p>
+        <p class="panel-note">
+          Mock · {{ state.position ? '最近提交' : '复位' }}
+          <code>{{ hex(previous.pc) }} → {{ hex(snapshot.pc) }}</code>
+          <span v-if="snapshot.memory !== previous.memory">
+            · [{{ hex(DATA) }}] {{ hex(previous.memory) }} → {{ hex(snapshot.memory) }}</span
+          >
+          <span v-for="(v, n) in snapshot.registers" :key="n"
+            ><template v-if="previous.registers[n] !== v">
+              · r{{ n }} {{ hex(previous.registers[n]!) }} → {{ hex(v) }}</template
+            ></span
+          >
+        </p>
         <div class="timeline">
           <vscode-button
             v-for="index in events.length + 1"
             :key="index"
             secondary
             :disabled="index - 1 > state.furthest"
+            :title="
+              index === 1
+                ? 'Reset'
+                : index - 1 > state.furthest
+                  ? '尚未执行'
+                  : events[index - 2]!.asm + ' → PC ' + hex(snapshots[index - 1]!.pc)
+            "
             :aria-pressed="String(state.position === index - 1)"
             :class="{ 'is-active': state.position === index - 1 }"
             :data-testid="`timeline-${index - 1}`"
@@ -192,13 +215,8 @@ watch(() => (state.panel === 'terminal' ? state.logs.at(-1) : state.panel), reve
       </template>
       <template v-else
         ><div class="output-info">
-          <span class="ready">FRONTEND READY</span>
-          <p>Vue Workbench / VSCode Elements / SVG reference model</p>
-          <p>
-            示例文件、状态与事件均在 renderer 内提供。未连接 TEMU /
-            RTL；没有执行本地命令或访问真实文件。
-          </p>
-          <p>真实文件管理、Monaco、Dockview 与 xterm.js 留待后续接入。</p>
+          <span class="ready">TEMU GUI · Mock</span>
+          <p>LoongArch32 · 指令级回放，未连接 TEMU / RTL。</p>
         </div></template
       >
     </div>

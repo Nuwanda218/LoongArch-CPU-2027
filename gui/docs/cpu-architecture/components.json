@@ -1,0 +1,847 @@
+{
+  "schema_version": "1.0",
+  "file": "components.json",
+  "description": "目标 LoongArch32 五级流水线 CPU 的功能部件与端口定义。ID 稳定；端口 ID 全局唯一，格式为 <component>.<port>。",
+  "status_values": ["implemented", "partial", "planned"],
+  "components": [
+    {
+      "id": "C_SOC_PINS",
+      "name": "SoC 引脚接口",
+      "name_en": "SoC board interface",
+      "stage": "SoC",
+      "kind": "interface",
+      "description": "板级时钟、复位输入与调试输出在 SoC 边界的集合点。外部输入从这里进入，调试输出在这里终止，便于每条连线都有明确端点。",
+      "ports": [
+        { "id": "C_SOC_PINS.sys_clk", "name": "sys_clk", "direction": "output", "width": 1, "meaning": "板级系统时钟，100 MHz，来自晶振/时钟源" },
+        { "id": "C_SOC_PINS.sys_rst_n", "name": "sys_rst_n", "direction": "output", "width": 1, "meaning": "板级复位，低有效" },
+        { "id": "C_SOC_PINS.debug_wb_pc", "name": "debug_wb_pc", "direction": "input", "width": 32, "meaning": "写回级 PC 观察值" },
+        { "id": "C_SOC_PINS.debug_wb_rf_wen", "name": "debug_wb_rf_wen", "direction": "input", "width": 1, "meaning": "写回级寄存器写使能观察值" },
+        { "id": "C_SOC_PINS.debug_wb_rf_wnum", "name": "debug_wb_rf_wnum", "direction": "input", "width": 5, "meaning": "写回级目的寄存器号观察值" },
+        { "id": "C_SOC_PINS.debug_wb_rf_wdata", "name": "debug_wb_rf_wdata", "direction": "input", "width": 32, "meaning": "写回级写数据观察值" }
+      ],
+      "behavior": "无逻辑；仅汇集板级输入与 debug 输出。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite.sv", "lines": "8-14" },
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sim_1/new/tb_Loongarch_Lite_FullSyS.sv", "lines": "20-25" }
+      ],
+      "notes": "现有 Mcpu top.v 的端口与 FullSyS 不匹配（差异项 S03）；本部件只建模目标接口。"
+    },
+    {
+      "id": "C_SOC_PLL",
+      "name": "时钟分频器",
+      "name_en": "clkdiv (MMCM)",
+      "stage": "SoC",
+      "kind": "clock",
+      "description": "把 100 MHz 板级时钟分频为 50 MHz CPU 时钟，并提供 locked 指示。IP 参数：PRIM_IN_FREQ=100，CLKFBOUT_MULT_F=10，CLKOUT0_DIVIDE_F=20，CLKOUT1_DIVIDE=1。",
+      "ports": [
+        { "id": "C_SOC_PLL.clk_in", "name": "clk_in", "direction": "input", "width": 1, "meaning": "100 MHz 输入时钟" },
+        { "id": "C_SOC_PLL.resetn", "name": "resetn", "direction": "input", "width": 1, "meaning": "MMCM 复位，低有效" },
+        { "id": "C_SOC_PLL.clk_out", "name": "clk_out", "direction": "output", "width": 1, "meaning": "50 MHz CPU 时钟" },
+        { "id": "C_SOC_PLL.locked", "name": "locked", "direction": "output", "width": 1, "meaning": "MMCM 锁定指示" }
+      ],
+      "behavior": "clk_out = clk_in × 10 / 20 = 50 MHz；locked 在输出稳定后拉高。",
+      "implementation": "implemented",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite_FullSyS.sv", "lines": "11-18" },
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/ip/clkdiv/clkdiv.xci", "lines": "MODELPARAM_VALUE.PRIM_IN_FREQ / CLKFBOUT_MULT_F / CLKOUT0_DIVIDE_F" }
+      ],
+      "notes": "clkdiv.xci 里同时存在 CLKOUT1 参数，实际综合网表使用 CLKOUT0_DIVIDE_F=20.000。"
+    },
+    {
+      "id": "C_SOC_RSTSYNC",
+      "name": "复位生成",
+      "name_en": "reset synchronizer",
+      "stage": "SoC",
+      "kind": "reset",
+      "description": "把 MMCM 的 locked 转换为后级电路的 cpu_rst_n。",
+      "ports": [
+        { "id": "C_SOC_RSTSYNC.cpu_clk", "name": "cpu_clk", "direction": "input", "width": 1, "meaning": "50 MHz CPU 时钟" },
+        { "id": "C_SOC_RSTSYNC.locked", "name": "locked", "direction": "input", "width": 1, "meaning": "MMCM 锁定指示" },
+        { "id": "C_SOC_RSTSYNC.cpu_rst_n", "name": "cpu_rst_n", "direction": "output", "width": 1, "meaning": "CPU 复位，低有效" }
+      ],
+      "behavior": "locked=0 时 cpu_rst_n=0；locked=1 时 cpu_rst_n=1。",
+      "implementation": "implemented",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite_FullSyS.sv", "lines": "21-24" }
+      ],
+      "notes": "现有实现用阻塞赋值且异步释放，见差异项 S04；目标结构保持功能不变。"
+    },
+    {
+      "id": "C_CONST",
+      "name": "常量源",
+      "name_en": "constant source",
+      "stage": "全局",
+      "kind": "constant",
+      "description": "为需要常量输入的端口提供明确来源。",
+      "ports": [
+        { "id": "C_CONST.pc_init", "name": "pc_init", "direction": "output", "width": 32, "meaning": "PC 复位值 0x80000000（defines.v PC_INIT）" },
+        { "id": "C_CONST.trap_word", "name": "trap_word", "direction": "output", "width": 32, "meaning": "trap 规范编码 0x80000000（HIT_GOOD_TRAP）" }
+      ],
+      "behavior": "恒定输出。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/defines.v", "lines": "6, 24" },
+        { "file": "TEMU/loongarch_sc/include/trap.h", "lines": "1-2" }
+      ],
+      "notes": "trap_word 由 HIT_GOOD_TRAP 宏确认；zero_word 当前无消费者，保留以表达常量语义。"
+    },
+    {
+      "id": "C_IF_PC",
+      "name": "PC 寄存器",
+      "name_en": "program counter",
+      "stage": "IF",
+      "kind": "register",
+      "description": "保存当前取指 PC。复位装入 PC_INIT；write_en=1 时装入下一条 PC。",
+      "ports": [
+        { "id": "C_IF_PC.clk", "name": "clk", "direction": "input", "width": 1, "meaning": "50 MHz CPU 时钟" },
+        { "id": "C_IF_PC.rst_n", "name": "rst_n", "direction": "input", "width": 1, "meaning": "低有效复位" },
+        { "id": "C_IF_PC.write_en", "name": "write_en", "direction": "input", "width": 1, "meaning": "PC 更新使能；暂停或停机时为 0" },
+        { "id": "C_IF_PC.next_pc", "name": "next_pc", "direction": "input", "width": 32, "meaning": "下一条 PC（顺序或分支目标）" },
+        { "id": "C_IF_PC.initial_pc", "name": "initial_pc", "direction": "input", "width": 32, "meaning": "复位值，接 PC_INIT" },
+        { "id": "C_IF_PC.pc", "name": "pc", "direction": "output", "width": 32, "meaning": "当前取指地址，同时作为 ROM 地址与 IF/ID 的 PC 字段" }
+      ],
+      "behavior": "rst_n=0 → pc<=initial_pc；否则 write_en=1 → pc<=next_pc。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/if_stage.sv", "lines": "15-22" }
+      ],
+      "notes": "现有实现缺少 write_en 与 initial_pc 端口，复位值硬编码 PC_INIT。"
+    },
+    {
+      "id": "C_IF_PC4",
+      "name": "PC+4 加法器",
+      "name_en": "pc plus four adder",
+      "stage": "IF",
+      "kind": "adder",
+      "description": "计算顺序下一条 PC。",
+      "ports": [
+        { "id": "C_IF_PC4.pc", "name": "pc", "direction": "input", "width": 32, "meaning": "当前 PC" },
+        { "id": "C_IF_PC4.pc_plus4", "name": "pc_plus4", "direction": "output", "width": 32, "meaning": "pc + 4" }
+      ],
+      "behavior": "pc_plus4 = pc + 32'd4。",
+      "implementation": "implemented",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/if_stage.sv", "lines": "12-13" }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "C_IF_IMEM",
+      "name": "指令存储器",
+      "name_en": "instruction ROM",
+      "stage": "IF",
+      "kind": "memory",
+      "description": "dist_mem_gen 分布式 ROM，16384 字 × 32 位，异步读，MIF/COE 初始化。覆盖 0x80000000–0x8000FFFF。",
+      "ports": [
+        { "id": "C_IF_IMEM.addr", "name": "addr", "direction": "input", "width": 14, "meaning": "字地址 a[13:0]，接 pc[15:2]" },
+        { "id": "C_IF_IMEM.inst_raw", "name": "inst_raw", "direction": "output", "width": 32, "meaning": "未做字节序归一化的 ROM 字（spo）" }
+      ],
+      "behavior": "spo = mem[addr]；无时钟，组合读。",
+      "implementation": "implemented",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite_FullSyS.sv", "lines": "52-55" },
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/ip/inst_rom/inst_rom.xci", "lines": "C_ADDR_WIDTH=14, C_DEPTH=16384, C_WIDTH=32, C_HAS_CLK=0" }
+      ],
+      "notes": "端口只有 a 与 spo（inst_rom.veo），确认异步读。"
+    },
+    {
+      "id": "C_IF_NPC_MUX",
+      "name": "下一条 PC 选择",
+      "name_en": "next-PC mux",
+      "stage": "IF",
+      "kind": "mux",
+      "description": "在顺序 PC+4 与 EXE 解析出的分支目标之间选择。",
+      "ports": [
+        { "id": "C_IF_NPC_MUX.pc_plus4", "name": "pc_plus4", "direction": "input", "width": 32, "meaning": "顺序下一条 PC" },
+        { "id": "C_IF_NPC_MUX.br_target", "name": "br_target", "direction": "input", "width": 32, "meaning": "分支目标（ID 计算，经 ID/EXE 到达 EXE）" },
+        { "id": "C_IF_NPC_MUX.sel_taken", "name": "sel_taken", "direction": "input", "width": 1, "meaning": "分支成立选择信号" },
+        { "id": "C_IF_NPC_MUX.next_pc", "name": "next_pc", "direction": "output", "width": 32, "meaning": "sel_taken ? br_target : pc_plus4" }
+      ],
+      "behavior": "sel_taken=1 → br_target；否则 pc_plus4。",
+      "implementation": "planned",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/if_stage.sv", "lines": "24", "note": "现有实现把 iaddr 固定接到 pc_next，没有选择逻辑" }
+      ],
+      "notes": "设计依据：target 需要分支解析；见 architecture.md 7.1。"
+    },
+    {
+      "id": "C_PR_IFID",
+      "name": "IF/ID 流水线寄存器",
+      "name_en": "IF/ID pipeline register",
+      "stage": "IF/ID",
+      "kind": "pipeline_register",
+      "description": "锁存取到的 PC 与原始指令字，并维护 valid。写使能=0 时保持；flush=1 时 valid 清 0。",
+      "ports": [
+        { "id": "C_PR_IFID.clk", "name": "clk", "direction": "input", "width": 1, "meaning": "CPU 时钟" },
+        { "id": "C_PR_IFID.rst_n", "name": "rst_n", "direction": "input", "width": 1, "meaning": "低有效复位" },
+        { "id": "C_PR_IFID.write_en", "name": "write_en", "direction": "input", "width": 1, "meaning": "锁存使能；暂停时为 0" },
+        { "id": "C_PR_IFID.flush", "name": "flush", "direction": "input", "width": 1, "meaning": "清空（valid←0）" },
+        { "id": "C_PR_IFID.in_pc", "name": "in_pc", "direction": "input", "width": 32, "meaning": "来自 IF 的 PC" },
+        { "id": "C_PR_IFID.in_inst", "name": "in_inst", "direction": "input", "width": 32, "meaning": "来自 ROM 的原始指令字" },
+        { "id": "C_PR_IFID.out_pc", "name": "out_pc", "direction": "output", "width": 32, "meaning": "ID 级 PC：分支目标、pcaddu12i、debug 链" },
+        { "id": "C_PR_IFID.out_inst", "name": "out_inst", "direction": "output", "width": 32, "meaning": "ID 级原始指令字" },
+        { "id": "C_PR_IFID.out_valid", "name": "out_valid", "direction": "output", "width": 1, "meaning": "本级指令有效" }
+      ],
+      "behavior": "rst_n=0 → pc<=PC_INIT, inst<=0, valid<=0；else if flush → valid<=0；else if write_en → pc<=in_pc, inst<=in_inst, valid<=1。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/ifid_reg.sv", "lines": "20-33" }
+      ],
+      "notes": "现有寄存器只有 pc/inst/debug_pc 三个字段，无 valid/flush/write_en。debug_pc 与 pc 在顶层接同一信号，目标合并为一个 pc 字段。"
+    },
+    {
+      "id": "C_ID_SWAP",
+      "name": "指令字节序归一化",
+      "name_en": "instruction byte-order normalizer",
+      "stage": "ID",
+      "kind": "buffer",
+      "description": "把 ROM 字按字节反转，恢复 LoongArch32 指令字。COE 由 convert.c 按文件字节顺序拼接，与目标字字节序相反。",
+      "ports": [
+        { "id": "C_ID_SWAP.inst_raw", "name": "inst_raw", "direction": "input", "width": 32, "meaning": "ROM 原始字" },
+        { "id": "C_ID_SWAP.inst", "name": "inst", "direction": "output", "width": 32, "meaning": "{raw[7:0], raw[15:8], raw[23:16], raw[31:24]}" }
+      ],
+      "behavior": "inst = {inst_raw[7:0], inst_raw[15:8], inst_raw[23:16], inst_raw[31:24]}。",
+      "implementation": "implemented",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "33-35" },
+        { "file": "TEMU/loongarch_sc/convert.c", "lines": "23-28" }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "C_ID_FIELD",
+      "name": "指令字段提取",
+      "name_en": "instruction field extractor",
+      "stage": "ID",
+      "kind": "wiring",
+      "description": "从归一化指令字中切出译码和操作数所需的全部字段。",
+      "ports": [
+        { "id": "C_ID_FIELD.inst", "name": "inst", "direction": "input", "width": 32, "meaning": "归一化指令字" },
+        { "id": "C_ID_FIELD.op1", "name": "op1", "direction": "output", "width": 6, "meaning": "inst[31:26]" },
+        { "id": "C_ID_FIELD.op2", "name": "op2", "direction": "output", "width": 4, "meaning": "inst[25:22]" },
+        { "id": "C_ID_FIELD.op3", "name": "op3", "direction": "output", "width": 7, "meaning": "inst[21:15]" },
+        { "id": "C_ID_FIELD.rd", "name": "rd", "direction": "output", "width": 5, "meaning": "inst[4:0]" },
+        { "id": "C_ID_FIELD.rj", "name": "rj", "direction": "output", "width": 5, "meaning": "inst[9:5]" },
+        { "id": "C_ID_FIELD.rk", "name": "rk", "direction": "output", "width": 5, "meaning": "inst[14:10]" },
+        { "id": "C_ID_FIELD.imm12", "name": "imm12", "direction": "output", "width": 12, "meaning": "inst[21:10]" },
+        { "id": "C_ID_FIELD.imm20", "name": "imm20", "direction": "output", "width": 20, "meaning": "inst[24:5]" },
+        { "id": "C_ID_FIELD.offs16", "name": "offs16", "direction": "output", "width": 16, "meaning": "inst[25:10]" }
+      ],
+      "behavior": "纯连线切片。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "38-41" }
+      ],
+      "notes": "现有实现只提取 op17(=inst[31:15])、rd、rj、imm12；缺 rk、imm20、offs16 和 op1/op2/op3 拆分。"
+    },
+    {
+      "id": "C_ID_DECODE",
+      "name": "指令译码器",
+      "name_en": "instruction decoder",
+      "stage": "ID",
+      "kind": "decoder",
+      "description": "按 TEMU 的三级分发表识别 18 条指令。op1 选大类；op1=0 时 op2 选 2RI12 或 3R 组；仅 3R 组使用 op3。",
+      "ports": [
+        { "id": "C_ID_DECODE.op1", "name": "op1", "direction": "input", "width": 6, "meaning": "inst[31:26]" },
+        { "id": "C_ID_DECODE.op2", "name": "op2", "direction": "input", "width": 4, "meaning": "inst[25:22]" },
+        { "id": "C_ID_DECODE.op3", "name": "op3", "direction": "input", "width": 7, "meaning": "inst[21:15]，仅 op1=0 且 op2=0 时有效" },
+        { "id": "C_ID_DECODE.inst", "name": "inst", "direction": "input", "width": 32, "meaning": "完整归一化指令字，用于 trap 整字匹配" },
+        { "id": "C_ID_DECODE.trap_pattern", "name": "trap_pattern", "direction": "input", "width": 32, "meaning": "trap 常量 0x80000000" },
+        { "id": "C_ID_DECODE.is_add_w", "name": "is_add_w", "direction": "output", "width": 1, "meaning": "op1=0 && op2=0 && op3=0x20" },
+        { "id": "C_ID_DECODE.is_or", "name": "is_or", "direction": "output", "width": 1, "meaning": "op1=0 && op2=0 && op3=0x2A" },
+        { "id": "C_ID_DECODE.is_xor", "name": "is_xor", "direction": "output", "width": 1, "meaning": "op1=0 && op2=0 && op3=0x2B" },
+        { "id": "C_ID_DECODE.is_sll_w", "name": "is_sll_w", "direction": "output", "width": 1, "meaning": "op1=0 && op2=0 && op3=0x2E" },
+        { "id": "C_ID_DECODE.is_addi_w", "name": "is_addi_w", "direction": "output", "width": 1, "meaning": "op1=0 && op2=0x0A" },
+        { "id": "C_ID_DECODE.is_andi", "name": "is_andi", "direction": "output", "width": 1, "meaning": "op1=0 && op2=0x0D" },
+        { "id": "C_ID_DECODE.is_ori", "name": "is_ori", "direction": "output", "width": 1, "meaning": "op1=0 && op2=0x0E" },
+        { "id": "C_ID_DECODE.is_sltui", "name": "is_sltui", "direction": "output", "width": 1, "meaning": "op1=0 && op2=0x09" },
+        { "id": "C_ID_DECODE.is_lu12i_w", "name": "is_lu12i_w", "direction": "output", "width": 1, "meaning": "op1=0x05" },
+        { "id": "C_ID_DECODE.is_pcaddu12i", "name": "is_pcaddu12i", "direction": "output", "width": 1, "meaning": "op1=0x07" },
+        { "id": "C_ID_DECODE.is_ld_b", "name": "is_ld_b", "direction": "output", "width": 1, "meaning": "op1=0x0A && op2=0" },
+        { "id": "C_ID_DECODE.is_ld_w", "name": "is_ld_w", "direction": "output", "width": 1, "meaning": "op1=0x0A && op2=2" },
+        { "id": "C_ID_DECODE.is_st_b", "name": "is_st_b", "direction": "output", "width": 1, "meaning": "op1=0x0A && op2=4" },
+        { "id": "C_ID_DECODE.is_st_w", "name": "is_st_w", "direction": "output", "width": 1, "meaning": "op1=0x0A && op2=6" },
+        { "id": "C_ID_DECODE.is_beq", "name": "is_beq", "direction": "output", "width": 1, "meaning": "op1=0x16" },
+        { "id": "C_ID_DECODE.is_bne", "name": "is_bne", "direction": "output", "width": 1, "meaning": "op1=0x17" },
+        { "id": "C_ID_DECODE.is_bgeu", "name": "is_bgeu", "direction": "output", "width": 1, "meaning": "op1=0x1B" },
+        { "id": "C_ID_DECODE.is_trap", "name": "is_trap", "direction": "output", "width": 1, "meaning": "inst == trap_pattern" }
+      ],
+      "behavior": "见各输出端口 meaning；未命中任何一项时全部为 0。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "47-49" },
+        { "file": "TEMU/temu/src/cpu/exec.c", "lines": "100-138" }
+      ],
+      "notes": "现有 RTL 只有 andi 一条译码表达式。TEMU 对 op1=0x20 整组都进入 trap，本模型改为整字匹配 0x80000000，差异见 Q04。"
+    },
+    {
+      "id": "C_ID_CTRL",
+      "name": "控制信号生成",
+      "name_en": "control unit",
+      "stage": "ID",
+      "kind": "control_unit",
+      "description": "把译码结果转换为 ALU、访存、写回、立即数、操作数选择与分支控制。halt 受 valid 限定。",
+      "ports": [
+        { "id": "C_ID_CTRL.valid", "name": "valid", "direction": "input", "width": 1, "meaning": "ID 级指令有效" },
+        { "id": "C_ID_CTRL.is_add_w", "name": "is_add_w", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_or", "name": "is_or", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_xor", "name": "is_xor", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_sll_w", "name": "is_sll_w", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_addi_w", "name": "is_addi_w", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_andi", "name": "is_andi", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_ori", "name": "is_ori", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_sltui", "name": "is_sltui", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_lu12i_w", "name": "is_lu12i_w", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_pcaddu12i", "name": "is_pcaddu12i", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_ld_b", "name": "is_ld_b", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_ld_w", "name": "is_ld_w", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_st_b", "name": "is_st_b", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_st_w", "name": "is_st_w", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_beq", "name": "is_beq", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_bne", "name": "is_bne", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_bgeu", "name": "is_bgeu", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.is_trap", "name": "is_trap", "direction": "input", "width": 1, "meaning": "译码位" },
+        { "id": "C_ID_CTRL.alu_op", "name": "alu_op", "direction": "output", "width": 8, "meaning": "ALU 功能码，沿用 defines.v 内部 aluop" },
+        { "id": "C_ID_CTRL.wreg", "name": "wreg", "direction": "output", "width": 1, "meaning": "写通用寄存器" },
+        { "id": "C_ID_CTRL.mem_read", "name": "mem_read", "direction": "output", "width": 1, "meaning": "读数据 RAM" },
+        { "id": "C_ID_CTRL.mem_write", "name": "mem_write", "direction": "output", "width": 1, "meaning": "写数据 RAM" },
+        { "id": "C_ID_CTRL.mem_size", "name": "mem_size", "direction": "output", "width": 2, "meaning": "00=字，01=字节" },
+        { "id": "C_ID_CTRL.mem_signed", "name": "mem_signed", "direction": "output", "width": 1, "meaning": "载入符号扩展（ld.b=1）" },
+        { "id": "C_ID_CTRL.wb_sel", "name": "wb_sel", "direction": "output", "width": 1, "meaning": "0=ALU 结果，1=内存载入值" },
+        { "id": "C_ID_CTRL.imm_sel", "name": "imm_sel", "direction": "output", "width": 2, "meaning": "0=零扩展12，1=符号扩展12，2=imm20<<12" },
+        { "id": "C_ID_CTRL.src1_sel", "name": "src1_sel", "direction": "output", "width": 1, "meaning": "0=rd1，1=PC" },
+        { "id": "C_ID_CTRL.src2_sel", "name": "src2_sel", "direction": "output", "width": 1, "meaning": "0=寄存器，1=立即数" },
+        { "id": "C_ID_CTRL.ra2_sel", "name": "ra2_sel", "direction": "output", "width": 1, "meaning": "0=rk，1=rd" },
+        { "id": "C_ID_CTRL.rs1_use", "name": "rs1_use", "direction": "output", "width": 1, "meaning": "指令真正读取 rj" },
+        { "id": "C_ID_CTRL.rs2_use", "name": "rs2_use", "direction": "output", "width": 1, "meaning": "指令真正读取第二寄存器（rk 或 rd）" },
+        { "id": "C_ID_CTRL.is_branch", "name": "is_branch", "direction": "output", "width": 1, "meaning": "分支指令" },
+        { "id": "C_ID_CTRL.branch_op", "name": "branch_op", "direction": "output", "width": 2, "meaning": "00=eq，01=ne，10=geu" },
+        { "id": "C_ID_CTRL.halt", "name": "halt", "direction": "output", "width": 1, "meaning": "is_trap && valid" }
+      ],
+      "behavior": "组合译码；完整取值表见 control_signals.json。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "51-72" }
+      ],
+      "notes": "现有实现只生成 andi 的 alutype/aluop/wreg/immsel。"
+    },
+    {
+      "id": "C_ID_IMMGEN",
+      "name": "立即数生成",
+      "name_en": "immediate generator",
+      "stage": "ID",
+      "kind": "extender",
+      "description": "根据 imm_sel 产生 32 位立即数。",
+      "ports": [
+        { "id": "C_ID_IMMGEN.imm12", "name": "imm12", "direction": "input", "width": 12, "meaning": "I12 立即数" },
+        { "id": "C_ID_IMMGEN.imm20", "name": "imm20", "direction": "input", "width": 20, "meaning": "I20 立即数" },
+        { "id": "C_ID_IMMGEN.imm_sel", "name": "imm_sel", "direction": "input", "width": 2, "meaning": "扩展方式选择" },
+        { "id": "C_ID_IMMGEN.imm32", "name": "imm32", "direction": "output", "width": 32, "meaning": "扩展后的立即数" }
+      ],
+      "behavior": "imm_sel=0 → {20'b0,imm12}；1 → {{20{imm12[11]}},imm12}；2 → {imm20,12'b0}。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "82-84" }
+      ],
+      "notes": "现有实现只有 12 位零/符号扩展，无 imm20<<12。"
+    },
+    {
+      "id": "C_ID_SRC1_MUX",
+      "name": "源操作数 1 选择",
+      "name_en": "source operand 1 mux",
+      "stage": "ID",
+      "kind": "mux",
+      "description": "在寄存器 rd1 与 PC 之间选择第一个 ALU 操作数。pcaddu12i 需要使用 PC。",
+      "ports": [
+        { "id": "C_ID_SRC1_MUX.rd1", "name": "rd1", "direction": "input", "width": 32, "meaning": "寄存器堆读端口 1" },
+        { "id": "C_ID_SRC1_MUX.pc", "name": "pc", "direction": "input", "width": 32, "meaning": "ID 级 PC（IF/ID 输出）" },
+        { "id": "C_ID_SRC1_MUX.sel", "name": "sel", "direction": "input", "width": 1, "meaning": "src1_sel" },
+        { "id": "C_ID_SRC1_MUX.src1", "name": "src1", "direction": "output", "width": 32, "meaning": "sel ? pc : rd1" }
+      ],
+      "behavior": "sel=1 → pc；否则 rd1。",
+      "implementation": "planned",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "86-87", "note": "现有实现直接 assign id_src1_o = rd1" }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "C_ID_RA2_MUX",
+      "name": "读端口 2 地址选择",
+      "name_en": "register read address 2 mux",
+      "stage": "ID",
+      "kind": "mux",
+      "description": "选择寄存器堆第二个读地址：3R 用 rk；store 与分支用 rd。",
+      "ports": [
+        { "id": "C_ID_RA2_MUX.rk", "name": "rk", "direction": "input", "width": 5, "meaning": "inst[14:10]" },
+        { "id": "C_ID_RA2_MUX.rd", "name": "rd", "direction": "input", "width": 5, "meaning": "inst[4:0]" },
+        { "id": "C_ID_RA2_MUX.sel", "name": "sel", "direction": "input", "width": 1, "meaning": "ra2_sel" },
+        { "id": "C_ID_RA2_MUX.ra2", "name": "ra2", "direction": "output", "width": 5, "meaning": "sel ? rd : rk" }
+      ],
+      "behavior": "sel=1 → rd；否则 rk。",
+      "implementation": "planned",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "75-77", "note": "现有实现 assign ra2 = 5'b0" }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "C_ID_BR_ADD",
+      "name": "分支目标加法器",
+      "name_en": "branch target adder",
+      "stage": "ID",
+      "kind": "adder",
+      "description": "计算分支目标：PC + (signext(offs16) << 2)。不依赖分支条件。",
+      "ports": [
+        { "id": "C_ID_BR_ADD.pc", "name": "pc", "direction": "input", "width": 32, "meaning": "分支指令自身的 PC" },
+        { "id": "C_ID_BR_ADD.offs16", "name": "offs16", "direction": "input", "width": 16, "meaning": "分支偏移（以 4 字节为单位）" },
+        { "id": "C_ID_BR_ADD.br_target", "name": "br_target", "direction": "output", "width": 32, "meaning": "pc + (signext(offs16) << 2)" }
+      ],
+      "behavior": "br_target = pc + {{14{offs16[15]}}, offs16, 2'b00}。",
+      "implementation": "planned",
+      "source": [
+        { "file": "TEMU/temu/src/cpu/branch.c", "lines": "19-27" },
+        { "file": "TEMU/tests/test_golden_trace.py", "lines": "36-42" }
+      ],
+      "notes": "目标地址语义由 TEMU 的 pc + (simm<<2) - 4 加上主循环 pc+=4 推导。"
+    },
+    {
+      "id": "C_ID_REGFILE",
+      "name": "通用寄存器堆",
+      "name_en": "register file",
+      "stage": "ID/WB",
+      "kind": "regfile",
+      "description": "32×32 位通用寄存器。两读一写，异步读、时钟写。r0 读恒为 0，写 r0 被忽略。",
+      "ports": [
+        { "id": "C_ID_REGFILE.clk", "name": "clk", "direction": "input", "width": 1, "meaning": "CPU 时钟" },
+        { "id": "C_ID_REGFILE.rst_n", "name": "rst_n", "direction": "input", "width": 1, "meaning": "低有效复位，所有寄存器清 0" },
+        { "id": "C_ID_REGFILE.we", "name": "we", "direction": "input", "width": 1, "meaning": "写使能（wreg && valid）" },
+        { "id": "C_ID_REGFILE.wa", "name": "wa", "direction": "input", "width": 5, "meaning": "写地址" },
+        { "id": "C_ID_REGFILE.wd", "name": "wd", "direction": "input", "width": 32, "meaning": "写数据" },
+        { "id": "C_ID_REGFILE.ra1", "name": "ra1", "direction": "input", "width": 5, "meaning": "读地址 1（rj）" },
+        { "id": "C_ID_REGFILE.ra2", "name": "ra2", "direction": "input", "width": 5, "meaning": "读地址 2（rk 或 rd）" },
+        { "id": "C_ID_REGFILE.rd1", "name": "rd1", "direction": "output", "width": 32, "meaning": "读数据 1" },
+        { "id": "C_ID_REGFILE.rd2", "name": "rd2", "direction": "output", "width": 32, "meaning": "读数据 2" }
+      ],
+      "behavior": "we=1 && wa!=0 → regs[wa]<=wd；ra==0 → 读 0。",
+      "implementation": "implemented",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/regfile.sv", "lines": "21-85" }
+      ],
+      "notes": "现有 r4 复位值为 0x01010101（regfile.sv:30），目标改为 0，见差异项 D18。"
+    },
+    {
+      "id": "C_PR_IDEXE",
+      "name": "ID/EXE 流水线寄存器",
+      "name_en": "ID/EXE pipeline register",
+      "stage": "ID/EXE",
+      "kind": "pipeline_register",
+      "description": "锁存 ID 级产生的操作数、控制与分支信息。flush=1 时 valid 清 0，形成气泡。",
+      "ports": [
+        { "id": "C_PR_IDEXE.clk", "name": "clk", "direction": "input", "width": 1, "meaning": "CPU 时钟" },
+        { "id": "C_PR_IDEXE.rst_n", "name": "rst_n", "direction": "input", "width": 1, "meaning": "低有效复位" },
+        { "id": "C_PR_IDEXE.flush", "name": "flush", "direction": "input", "width": 1, "meaning": "清空（插入气泡）" },
+        { "id": "C_PR_IDEXE.in_valid", "name": "in_valid", "direction": "input", "width": 1, "meaning": "来自 IF/ID 的有效标记" },
+        { "id": "C_PR_IDEXE.in_pc", "name": "in_pc", "direction": "input", "width": 32, "meaning": "指令 PC" },
+        { "id": "C_PR_IDEXE.in_src1", "name": "in_src1", "direction": "input", "width": 32, "meaning": "源操作数 1（rd1 或 PC）" },
+        { "id": "C_PR_IDEXE.in_rs1", "name": "in_rs1", "direction": "input", "width": 5, "meaning": "源寄存器 1 编号（前递用）" },
+        { "id": "C_PR_IDEXE.in_rd2", "name": "in_rd2", "direction": "input", "width": 32, "meaning": "寄存器读端口 2 数据（前递用）" },
+        { "id": "C_PR_IDEXE.in_rs2", "name": "in_rs2", "direction": "input", "width": 5, "meaning": "第二源寄存器编号（前递用）" },
+        { "id": "C_PR_IDEXE.in_imm32", "name": "in_imm32", "direction": "input", "width": 32, "meaning": "扩展后的立即数" },
+        { "id": "C_PR_IDEXE.in_src1_from_pc", "name": "in_src1_from_pc", "direction": "input", "width": 1, "meaning": "src1 来自 PC" },
+        { "id": "C_PR_IDEXE.in_src2_sel", "name": "in_src2_sel", "direction": "input", "width": 1, "meaning": "ALU B 口选立即数" },
+        { "id": "C_PR_IDEXE.in_rs1_use", "name": "in_rs1_use", "direction": "input", "width": 1, "meaning": "rs1 被使用" },
+        { "id": "C_PR_IDEXE.in_rs2_use", "name": "in_rs2_use", "direction": "input", "width": 1, "meaning": "rs2 被使用" },
+        { "id": "C_PR_IDEXE.in_alu_op", "name": "in_alu_op", "direction": "input", "width": 8, "meaning": "ALU 功能码" },
+        { "id": "C_PR_IDEXE.in_wa", "name": "in_wa", "direction": "input", "width": 5, "meaning": "目的寄存器" },
+        { "id": "C_PR_IDEXE.in_wreg", "name": "in_wreg", "direction": "input", "width": 1, "meaning": "写回使能" },
+        { "id": "C_PR_IDEXE.in_mem_read", "name": "in_mem_read", "direction": "input", "width": 1, "meaning": "load 标记" },
+        { "id": "C_PR_IDEXE.in_mem_write", "name": "in_mem_write", "direction": "input", "width": 1, "meaning": "store 标记" },
+        { "id": "C_PR_IDEXE.in_mem_size", "name": "in_mem_size", "direction": "input", "width": 2, "meaning": "访存宽度" },
+        { "id": "C_PR_IDEXE.in_mem_signed", "name": "in_mem_signed", "direction": "input", "width": 1, "meaning": "载入符号扩展" },
+        { "id": "C_PR_IDEXE.in_wb_sel", "name": "in_wb_sel", "direction": "input", "width": 1, "meaning": "写回来源" },
+        { "id": "C_PR_IDEXE.in_is_branch", "name": "in_is_branch", "direction": "input", "width": 1, "meaning": "分支标记" },
+        { "id": "C_PR_IDEXE.in_branch_op", "name": "in_branch_op", "direction": "input", "width": 2, "meaning": "分支比较类型" },
+        { "id": "C_PR_IDEXE.in_br_target", "name": "in_br_target", "direction": "input", "width": 32, "meaning": "分支目标" },
+        { "id": "C_PR_IDEXE.out_valid", "name": "out_valid", "direction": "output", "width": 1, "meaning": "EXE 级指令有效" },
+        { "id": "C_PR_IDEXE.out_pc", "name": "out_pc", "direction": "output", "width": 32, "meaning": "指令 PC" },
+        { "id": "C_PR_IDEXE.out_src1", "name": "out_src1", "direction": "output", "width": 32, "meaning": "源操作数 1" },
+        { "id": "C_PR_IDEXE.out_rs1", "name": "out_rs1", "direction": "output", "width": 5, "meaning": "源寄存器 1 编号" },
+        { "id": "C_PR_IDEXE.out_rd2", "name": "out_rd2", "direction": "output", "width": 32, "meaning": "寄存器读端口 2 数据" },
+        { "id": "C_PR_IDEXE.out_rs2", "name": "out_rs2", "direction": "output", "width": 5, "meaning": "第二源寄存器编号" },
+        { "id": "C_PR_IDEXE.out_imm32", "name": "out_imm32", "direction": "output", "width": 32, "meaning": "扩展后的立即数" },
+        { "id": "C_PR_IDEXE.out_src1_from_pc", "name": "out_src1_from_pc", "direction": "output", "width": 1, "meaning": "src1 来自 PC" },
+        { "id": "C_PR_IDEXE.out_src2_sel", "name": "out_src2_sel", "direction": "output", "width": 1, "meaning": "ALU B 口选立即数" },
+        { "id": "C_PR_IDEXE.out_rs1_use", "name": "out_rs1_use", "direction": "output", "width": 1, "meaning": "rs1 被使用" },
+        { "id": "C_PR_IDEXE.out_rs2_use", "name": "out_rs2_use", "direction": "output", "width": 1, "meaning": "rs2 被使用" },
+        { "id": "C_PR_IDEXE.out_alu_op", "name": "out_alu_op", "direction": "output", "width": 8, "meaning": "ALU 功能码" },
+        { "id": "C_PR_IDEXE.out_wa", "name": "out_wa", "direction": "output", "width": 5, "meaning": "目的寄存器" },
+        { "id": "C_PR_IDEXE.out_wreg", "name": "out_wreg", "direction": "output", "width": 1, "meaning": "写回使能" },
+        { "id": "C_PR_IDEXE.out_mem_read", "name": "out_mem_read", "direction": "output", "width": 1, "meaning": "load 标记" },
+        { "id": "C_PR_IDEXE.out_mem_write", "name": "out_mem_write", "direction": "output", "width": 1, "meaning": "store 标记" },
+        { "id": "C_PR_IDEXE.out_mem_size", "name": "out_mem_size", "direction": "output", "width": 2, "meaning": "访存宽度" },
+        { "id": "C_PR_IDEXE.out_mem_signed", "name": "out_mem_signed", "direction": "output", "width": 1, "meaning": "载入符号扩展" },
+        { "id": "C_PR_IDEXE.out_wb_sel", "name": "out_wb_sel", "direction": "output", "width": 1, "meaning": "写回来源" },
+        { "id": "C_PR_IDEXE.out_is_branch", "name": "out_is_branch", "direction": "output", "width": 1, "meaning": "分支标记" },
+        { "id": "C_PR_IDEXE.out_branch_op", "name": "out_branch_op", "direction": "output", "width": 2, "meaning": "分支比较类型" },
+        { "id": "C_PR_IDEXE.out_br_target", "name": "out_br_target", "direction": "output", "width": 32, "meaning": "分支目标" }
+      ],
+      "behavior": "rst_n=0 → valid<=0 且控制字段清零；else if flush → valid<=0 且控制字段清零；else → 整组锁存，valid<=in_valid。valid=0 的输出视为气泡，wreg/mem_read/mem_write/is_branch 必须为 0。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/idexe_reg.sv", "lines": "26-47" }
+      ],
+      "notes": "现有字段：alutype、aluop、src1、src2、wa、wreg、debug_pc。"
+    },
+    {
+      "id": "C_EXE_FWD_A",
+      "name": "前递选择 A",
+      "name_en": "forwarding mux A",
+      "stage": "EXE",
+      "kind": "mux",
+      "description": "为 ALU/比较器的 A 口选择 ID/EXE 原值、MEM/WB 写回值或 EXE/MEM 结果。",
+      "ports": [
+        { "id": "C_EXE_FWD_A.in_exe", "name": "in_exe", "direction": "input", "width": 32, "meaning": "ID/EXE 中的 src1" },
+        { "id": "C_EXE_FWD_A.in_mem", "name": "in_mem", "direction": "input", "width": 32, "meaning": "EXE/MEM 的 ALU 结果" },
+        { "id": "C_EXE_FWD_A.in_wb", "name": "in_wb", "direction": "input", "width": 32, "meaning": "MEM/WB 的写回值" },
+        { "id": "C_EXE_FWD_A.sel", "name": "sel", "direction": "input", "width": 2, "meaning": "0=in_exe，1=in_wb，2=in_mem" },
+        { "id": "C_EXE_FWD_A.out", "name": "out", "direction": "output", "width": 32, "meaning": "前递后的 A 操作数" }
+      ],
+      "behavior": "sel=2 → in_mem；1 → in_wb；否则 in_exe。",
+      "implementation": "planned",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/exe_stage.sv", "lines": "23-35", "note": "现有执行级直接使用 ID/EXE 寄存器值，无前递" }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "C_EXE_FWD_B",
+      "name": "前递选择 B",
+      "name_en": "forwarding mux B",
+      "stage": "EXE",
+      "kind": "mux",
+      "description": "为 ALU B 口、分支第二操作数和 store 数据选择前递来源。",
+      "ports": [
+        { "id": "C_EXE_FWD_B.in_exe", "name": "in_exe", "direction": "input", "width": 32, "meaning": "ID/EXE 中的 rd2" },
+        { "id": "C_EXE_FWD_B.in_mem", "name": "in_mem", "direction": "input", "width": 32, "meaning": "EXE/MEM 的 ALU 结果" },
+        { "id": "C_EXE_FWD_B.in_wb", "name": "in_wb", "direction": "input", "width": 32, "meaning": "MEM/WB 的写回值" },
+        { "id": "C_EXE_FWD_B.sel", "name": "sel", "direction": "input", "width": 2, "meaning": "0=in_exe，1=in_wb，2=in_mem" },
+        { "id": "C_EXE_FWD_B.out", "name": "out", "direction": "output", "width": 32, "meaning": "前递后的第二操作数" }
+      ],
+      "behavior": "同 FWD_A。",
+      "implementation": "planned",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/exe_stage.sv", "lines": "23-35", "note": "现有执行级无前递" }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "C_EXE_B_MUX",
+      "name": "ALU 操作数 B 选择",
+      "name_en": "ALU operand B mux",
+      "stage": "EXE",
+      "kind": "mux",
+      "description": "在寄存器操作数（前递后）与立即数之间选择 ALU 的 B 口。",
+      "ports": [
+        { "id": "C_EXE_B_MUX.reg_value", "name": "reg_value", "direction": "input", "width": 32, "meaning": "前递后的 rd2" },
+        { "id": "C_EXE_B_MUX.imm_value", "name": "imm_value", "direction": "input", "width": 32, "meaning": "imm32" },
+        { "id": "C_EXE_B_MUX.sel", "name": "sel", "direction": "input", "width": 1, "meaning": "src2_sel" },
+        { "id": "C_EXE_B_MUX.out", "name": "out", "direction": "output", "width": 32, "meaning": "ALU B 操作数" }
+      ],
+      "behavior": "sel=1 → imm_value；否则 reg_value。",
+      "implementation": "planned",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "89-90", "note": "现有实现在 ID 级就二选一，store 数据会丢失" }
+      ],
+      "notes": "目标把选择推迟到 EXE，使 rd2 能独立前递并作为 store 数据。"
+    },
+    {
+      "id": "C_EXE_ALU",
+      "name": "算术逻辑单元",
+      "name_en": "ALU",
+      "stage": "EXE",
+      "kind": "alu",
+      "description": "按 alu_op 执行 ADD、AND、OR、XOR、SLL、SLTU、PASS_B。LOAD/STORE 与 pcaddu12i 使用 ADD。",
+      "ports": [
+        { "id": "C_EXE_ALU.a", "name": "a", "direction": "input", "width": 32, "meaning": "操作数 A（前递后）" },
+        { "id": "C_EXE_ALU.b", "name": "b", "direction": "input", "width": 32, "meaning": "操作数 B（寄存器或立即数）" },
+        { "id": "C_EXE_ALU.op", "name": "op", "direction": "input", "width": 8, "meaning": "ALU 功能码" },
+        { "id": "C_EXE_ALU.result", "name": "result", "direction": "output", "width": 32, "meaning": "运算结果（或访存地址）" }
+      ],
+      "behavior": "case(op)：0x18/0x19/0x90/0x92/0x98/0x9A/0x9B→a+b；0x1C→a&b；0x1A/0x1D→a|b；0x1E→a^b；0x11→a<<b[4:0]；0x27→(a<b)?1:0（无符号）；0x05→b；默认 0。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/exe_stage.sv", "lines": "26-35" },
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/defines.v", "lines": "37-57" }
+      ],
+      "notes": "现有实现只有 ANDI。功能码沿用 defines.v 的内部 aluop 宏。"
+    },
+    {
+      "id": "C_EXE_BRCMP",
+      "name": "分支条件比较器",
+      "name_en": "branch comparator",
+      "stage": "EXE",
+      "kind": "comparator",
+      "description": "比较两个前递后的操作数，产生分支成立信号。",
+      "ports": [
+        { "id": "C_EXE_BRCMP.a", "name": "a", "direction": "input", "width": 32, "meaning": "rj（前递后）" },
+        { "id": "C_EXE_BRCMP.b", "name": "b", "direction": "input", "width": 32, "meaning": "rd（前递后）" },
+        { "id": "C_EXE_BRCMP.op", "name": "op", "direction": "input", "width": 2, "meaning": "00=eq，01=ne，10=geu" },
+        { "id": "C_EXE_BRCMP.is_branch", "name": "is_branch", "direction": "input", "width": 1, "meaning": "仅分支指令使能" },
+        { "id": "C_EXE_BRCMP.taken", "name": "taken", "direction": "output", "width": 1, "meaning": "分支成立" }
+      ],
+      "behavior": "taken = is_branch && ((op==0 && a==b) || (op==1 && a!=b) || (op==2 && a>=b))。",
+      "implementation": "planned",
+      "source": [
+        { "file": "TEMU/temu/src/cpu/branch.c", "lines": "23-45" }
+      ],
+      "notes": "无符号比较（bgeu）。"
+    },
+    {
+      "id": "C_PR_EXMEM",
+      "name": "EXE/MEM 流水线寄存器",
+      "name_en": "EXE/MEM pipeline register",
+      "stage": "EXE/MEM",
+      "kind": "pipeline_register",
+      "description": "锁存访存地址（ALU 结果）、store 数据、写回与访存控制。",
+      "ports": [
+        { "id": "C_PR_EXMEM.clk", "name": "clk", "direction": "input", "width": 1, "meaning": "CPU 时钟" },
+        { "id": "C_PR_EXMEM.rst_n", "name": "rst_n", "direction": "input", "width": 1, "meaning": "低有效复位" },
+        { "id": "C_PR_EXMEM.in_valid", "name": "in_valid", "direction": "input", "width": 1, "meaning": "EXE 级有效" },
+        { "id": "C_PR_EXMEM.in_pc", "name": "in_pc", "direction": "input", "width": 32, "meaning": "指令 PC" },
+        { "id": "C_PR_EXMEM.in_alu_result", "name": "in_alu_result", "direction": "input", "width": 32, "meaning": "ALU 结果 / 访存地址" },
+        { "id": "C_PR_EXMEM.in_store_data", "name": "in_store_data", "direction": "input", "width": 32, "meaning": "store 写数据（前递后的 rd2）" },
+        { "id": "C_PR_EXMEM.in_wa", "name": "in_wa", "direction": "input", "width": 5, "meaning": "目的寄存器" },
+        { "id": "C_PR_EXMEM.in_wreg", "name": "in_wreg", "direction": "input", "width": 1, "meaning": "写回使能" },
+        { "id": "C_PR_EXMEM.in_mem_read", "name": "in_mem_read", "direction": "input", "width": 1, "meaning": "load 标记" },
+        { "id": "C_PR_EXMEM.in_mem_write", "name": "in_mem_write", "direction": "input", "width": 1, "meaning": "store 标记" },
+        { "id": "C_PR_EXMEM.in_mem_size", "name": "in_mem_size", "direction": "input", "width": 2, "meaning": "访存宽度" },
+        { "id": "C_PR_EXMEM.in_mem_signed", "name": "in_mem_signed", "direction": "input", "width": 1, "meaning": "载入符号扩展" },
+        { "id": "C_PR_EXMEM.in_wb_sel", "name": "in_wb_sel", "direction": "input", "width": 1, "meaning": "写回来源" },
+        { "id": "C_PR_EXMEM.out_valid", "name": "out_valid", "direction": "output", "width": 1, "meaning": "MEM 级有效" },
+        { "id": "C_PR_EXMEM.out_pc", "name": "out_pc", "direction": "output", "width": 32, "meaning": "指令 PC" },
+        { "id": "C_PR_EXMEM.out_alu_result", "name": "out_alu_result", "direction": "output", "width": 32, "meaning": "ALU 结果 / 访存地址" },
+        { "id": "C_PR_EXMEM.out_store_data", "name": "out_store_data", "direction": "output", "width": 32, "meaning": "store 写数据" },
+        { "id": "C_PR_EXMEM.out_wa", "name": "out_wa", "direction": "output", "width": 5, "meaning": "目的寄存器" },
+        { "id": "C_PR_EXMEM.out_wreg", "name": "out_wreg", "direction": "output", "width": 1, "meaning": "写回使能" },
+        { "id": "C_PR_EXMEM.out_mem_read", "name": "out_mem_read", "direction": "output", "width": 1, "meaning": "load 标记" },
+        { "id": "C_PR_EXMEM.out_mem_write", "name": "out_mem_write", "direction": "output", "width": 1, "meaning": "store 标记" },
+        { "id": "C_PR_EXMEM.out_mem_size", "name": "out_mem_size", "direction": "output", "width": 2, "meaning": "访存宽度" },
+        { "id": "C_PR_EXMEM.out_mem_signed", "name": "out_mem_signed", "direction": "output", "width": 1, "meaning": "载入符号扩展" },
+        { "id": "C_PR_EXMEM.out_wb_sel", "name": "out_wb_sel", "direction": "output", "width": 1, "meaning": "写回来源" }
+      ],
+      "behavior": "rst_n=0 → valid<=0 且字段清零；否则整组锁存。in_valid=0 时 out_wreg/out_mem_read/out_mem_write/out_is_branch 强制为 0，保证气泡不访存、不写回。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/exemem_reg.sv", "lines": "22-37" }
+      ],
+      "notes": "现有字段：aluop、wa、wreg、wd、debug_pc；目标用显式 mem_* 控制替代 aluop。"
+    },
+    {
+      "id": "C_MEM_DMEM",
+      "name": "数据存储器",
+      "name_en": "data RAM",
+      "stage": "MEM",
+      "kind": "memory",
+      "description": "dist_mem_gen 单端口 RAM，16384 字 × 32 位，异步读、同步写，单写使能（无字节使能）。",
+      "ports": [
+        { "id": "C_MEM_DMEM.clk", "name": "clk", "direction": "input", "width": 1, "meaning": "CPU 时钟" },
+        { "id": "C_MEM_DMEM.addr", "name": "addr", "direction": "input", "width": 14, "meaning": "字地址 a[13:0]，接访存地址 [15:2]" },
+        { "id": "C_MEM_DMEM.write_data", "name": "write_data", "direction": "input", "width": 32, "meaning": "写数据（已做字节通道处理）" },
+        { "id": "C_MEM_DMEM.we", "name": "we", "direction": "input", "width": 1, "meaning": "写使能" },
+        { "id": "C_MEM_DMEM.read_data", "name": "read_data", "direction": "output", "width": 32, "meaning": "异步读数据（spo）" }
+      ],
+      "behavior": "we=1 且时钟沿 → mem[addr]<=write_data；read_data 组合反映 mem[addr]。",
+      "implementation": "planned",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/ip/data_ram/data_ram.xci", "lines": "C_ADDR_WIDTH=14, C_DEPTH=16384, C_WIDTH=32, C_HAS_CLK=1, C_HAS_WE=1, C_PIPELINE_STAGES=0" },
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite_FullSyS.sv", "lines": "31-34, 57-59", "note": "data_ram 实例化位置为 TODO" }
+      ],
+      "notes": "IP 已生成但未例化；无字节写使能，st.b 依赖读改写。"
+    },
+    {
+      "id": "C_MEM_BYTE_LANE",
+      "name": "字节通道与访存扩展",
+      "name_en": "byte lane and load extender",
+      "stage": "MEM",
+      "kind": "byte_lane",
+      "description": "处理 COE 字节序、ld.b 的字节选择与符号扩展、st.b 的读改写合并、ld.w/st.w 的整字字节反转。",
+      "ports": [
+        { "id": "C_MEM_BYTE_LANE.read_data", "name": "read_data", "direction": "input", "width": 32, "meaning": "数据 RAM 异步读回的字" },
+        { "id": "C_MEM_BYTE_LANE.store_data", "name": "store_data", "direction": "input", "width": 32, "meaning": "store 写数据" },
+        { "id": "C_MEM_BYTE_LANE.addr_lsb", "name": "addr_lsb", "direction": "input", "width": 2, "meaning": "访存地址 [1:0]" },
+        { "id": "C_MEM_BYTE_LANE.size", "name": "size", "direction": "input", "width": 2, "meaning": "00=字，01=字节" },
+        { "id": "C_MEM_BYTE_LANE.signed", "name": "signed", "direction": "input", "width": 1, "meaning": "载入符号扩展" },
+        { "id": "C_MEM_BYTE_LANE.load_value", "name": "load_value", "direction": "output", "width": 32, "meaning": "载入值（已符号扩展）" },
+        { "id": "C_MEM_BYTE_LANE.write_data", "name": "write_data", "direction": "output", "width": 32, "meaning": "送 RAM 的写数据（已合并/反转）" }
+      ],
+      "behavior": "size=01：lane=3-addr_lsb，load_value=signext(read_data[8*lane+:8])，write_data=(read_data & ~mask)|(store_data[7:0]<<(8*lane))；size=00：load_value=byteswap(read_data)，write_data=byteswap(store_data)。",
+      "implementation": "planned",
+      "source": [
+        { "file": "TEMU/loongarch_sc/convert.c", "lines": "32-48" },
+        { "file": "TEMU/temu/src/cpu/i12-type.c", "lines": "54-88" },
+        { "file": "TEMU/tests/test_golden_trace.py", "lines": "24-28" }
+      ],
+      "notes": "字节反转依据：convert.c 按文件字节顺序输出 COE 字；golden trace 中 ld.b 0x80 → 0xFFFFFF80 确认符号扩展。"
+    },
+    {
+      "id": "C_PR_MEMWB",
+      "name": "MEM/WB 流水线寄存器",
+      "name_en": "MEM/WB pipeline register",
+      "stage": "MEM/WB",
+      "kind": "pipeline_register",
+      "description": "锁存写回所需的 ALU 结果、载入值与目的寄存器。",
+      "ports": [
+        { "id": "C_PR_MEMWB.clk", "name": "clk", "direction": "input", "width": 1, "meaning": "CPU 时钟" },
+        { "id": "C_PR_MEMWB.rst_n", "name": "rst_n", "direction": "input", "width": 1, "meaning": "低有效复位" },
+        { "id": "C_PR_MEMWB.in_valid", "name": "in_valid", "direction": "input", "width": 1, "meaning": "MEM 级有效" },
+        { "id": "C_PR_MEMWB.in_pc", "name": "in_pc", "direction": "input", "width": 32, "meaning": "指令 PC" },
+        { "id": "C_PR_MEMWB.in_alu_result", "name": "in_alu_result", "direction": "input", "width": 32, "meaning": "ALU 结果" },
+        { "id": "C_PR_MEMWB.in_load_value", "name": "in_load_value", "direction": "input", "width": 32, "meaning": "载入值" },
+        { "id": "C_PR_MEMWB.in_wa", "name": "in_wa", "direction": "input", "width": 5, "meaning": "目的寄存器" },
+        { "id": "C_PR_MEMWB.in_wreg", "name": "in_wreg", "direction": "input", "width": 1, "meaning": "写回使能" },
+        { "id": "C_PR_MEMWB.in_wb_sel", "name": "in_wb_sel", "direction": "input", "width": 1, "meaning": "写回来源" },
+        { "id": "C_PR_MEMWB.out_valid", "name": "out_valid", "direction": "output", "width": 1, "meaning": "WB 级有效" },
+        { "id": "C_PR_MEMWB.out_pc", "name": "out_pc", "direction": "output", "width": 32, "meaning": "指令 PC" },
+        { "id": "C_PR_MEMWB.out_alu_result", "name": "out_alu_result", "direction": "output", "width": 32, "meaning": "ALU 结果" },
+        { "id": "C_PR_MEMWB.out_load_value", "name": "out_load_value", "direction": "output", "width": 32, "meaning": "载入值" },
+        { "id": "C_PR_MEMWB.out_wa", "name": "out_wa", "direction": "output", "width": 5, "meaning": "目的寄存器" },
+        { "id": "C_PR_MEMWB.out_wreg", "name": "out_wreg", "direction": "output", "width": 1, "meaning": "写回使能（原始）" },
+        { "id": "C_PR_MEMWB.out_wb_sel", "name": "out_wb_sel", "direction": "output", "width": 1, "meaning": "写回来源" }
+      ],
+      "behavior": "rst_n=0 → valid<=0 且字段清零；否则整组锁存。in_valid=0 时 out_wreg 强制为 0，配合 WB 门控保证气泡不写寄存器。",
+      "implementation": "partial",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/memwb_reg.sv", "lines": "21-36" }
+      ],
+      "notes": "现有字段：wa、wreg、dreg、debug_pc。"
+    },
+    {
+      "id": "C_WB_MUX",
+      "name": "写回数据选择",
+      "name_en": "writeback mux",
+      "stage": "WB",
+      "kind": "mux",
+      "description": "在 ALU 结果与载入值之间选择写回数据。",
+      "ports": [
+        { "id": "C_WB_MUX.alu_result", "name": "alu_result", "direction": "input", "width": 32, "meaning": "ALU 结果" },
+        { "id": "C_WB_MUX.load_value", "name": "load_value", "direction": "input", "width": 32, "meaning": "载入值" },
+        { "id": "C_WB_MUX.sel", "name": "sel", "direction": "input", "width": 1, "meaning": "wb_sel" },
+        { "id": "C_WB_MUX.wdata", "name": "wdata", "direction": "output", "width": 32, "meaning": "写回数据" }
+      ],
+      "behavior": "sel=1 → load_value；否则 alu_result。",
+      "implementation": "planned",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/mem_stage.sv", "lines": "20-23", "note": "现有 MEM 直接把 ALU 结果透传到 WB" }
+      ],
+      "notes": ""
+    },
+    {
+      "id": "C_WB_WEGATE",
+      "name": "写回使能门控",
+      "name_en": "write enable gate",
+      "stage": "WB",
+      "kind": "logic",
+      "description": "rf_we = wreg && valid && wa!=0，保证气泡不写寄存器、写 $r0 不产生写回事件，并驱动 debug 的写使能。",
+      "ports": [
+        { "id": "C_WB_WEGATE.wreg", "name": "wreg", "direction": "input", "width": 1, "meaning": "写回使能（原始）" },
+        { "id": "C_WB_WEGATE.valid", "name": "valid", "direction": "input", "width": 1, "meaning": "WB 级有效" },
+        { "id": "C_WB_WEGATE.wa", "name": "wa", "direction": "input", "width": 5, "meaning": "目的寄存器号" },
+        { "id": "C_WB_WEGATE.rf_we", "name": "rf_we", "direction": "output", "width": 1, "meaning": "实际寄存器写使能" }
+      ],
+      "behavior": "rf_we = wreg && valid && (wa != 0)。",
+      "implementation": "planned",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/wb_stage.sv", "lines": "26-29" }
+      ],
+      "notes": "现有实现没有 valid，debug_wb_rf_wen 直接等于 wreg。"
+    },
+    {
+      "id": "C_WB_DEBUG",
+      "name": "调试输出",
+      "name_en": "debug output",
+      "stage": "WB",
+      "kind": "debug",
+      "description": "把写回级信息整理为 debug_wb_* 信号，用于 testbench 打印和 golden trace 对照。",
+      "ports": [
+        { "id": "C_WB_DEBUG.pc", "name": "pc", "direction": "input", "width": 32, "meaning": "写回指令 PC" },
+        { "id": "C_WB_DEBUG.wreg", "name": "wreg", "direction": "input", "width": 1, "meaning": "实际写使能 rf_we" },
+        { "id": "C_WB_DEBUG.wa", "name": "wa", "direction": "input", "width": 5, "meaning": "目的寄存器号" },
+        { "id": "C_WB_DEBUG.wdata", "name": "wdata", "direction": "input", "width": 32, "meaning": "写回数据" },
+        { "id": "C_WB_DEBUG.debug_wb_pc", "name": "debug_wb_pc", "direction": "output", "width": 32, "meaning": "PC 观察值" },
+        { "id": "C_WB_DEBUG.debug_wb_rf_wen", "name": "debug_wb_rf_wen", "direction": "output", "width": 1, "meaning": "写使能观察值" },
+        { "id": "C_WB_DEBUG.debug_wb_rf_wnum", "name": "debug_wb_rf_wnum", "direction": "output", "width": 5, "meaning": "目的寄存器观察值" },
+        { "id": "C_WB_DEBUG.debug_wb_rf_wdata", "name": "debug_wb_rf_wdata", "direction": "output", "width": 32, "meaning": "写数据观察值" }
+      ],
+      "behavior": "直通连接。",
+      "implementation": "implemented",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/wb_stage.sv", "lines": "26-29" }
+      ],
+      "notes": "上板时按模板注释删除 debug 信号；仿真保留。"
+    },
+    {
+      "id": "C_CTRL_HAZARD",
+      "name": "冒险与清空控制",
+      "name_en": "hazard control",
+      "stage": "全局控制",
+      "kind": "control_unit",
+      "description": "产生 PC/IF-ID 写使能与清空、ID/EXE 气泡和 stall 观察信号。halt_req 置位后内部 halted 状态保持到复位。优先级：分支成立（更老的指令）> 停机 > 载入暂停 > 正常。",
+      "ports": [
+        { "id": "C_CTRL_HAZARD.clk", "name": "clk", "direction": "input", "width": 1, "meaning": "CPU 时钟，用于 halted 状态寄存器" },
+        { "id": "C_CTRL_HAZARD.rst_n", "name": "rst_n", "direction": "input", "width": 1, "meaning": "低有效复位，清除 halted" },
+        { "id": "C_CTRL_HAZARD.ifid_valid", "name": "ifid_valid", "direction": "input", "width": 1, "meaning": "IF/ID 有效" },
+        { "id": "C_CTRL_HAZARD.id_rs1", "name": "id_rs1", "direction": "input", "width": 5, "meaning": "IF/ID 指令的 rj" },
+        { "id": "C_CTRL_HAZARD.id_rs2", "name": "id_rs2", "direction": "input", "width": 5, "meaning": "IF/ID 指令的第二读地址" },
+        { "id": "C_CTRL_HAZARD.id_rs1_use", "name": "id_rs1_use", "direction": "input", "width": 1, "meaning": "rj 被使用" },
+        { "id": "C_CTRL_HAZARD.id_rs2_use", "name": "id_rs2_use", "direction": "input", "width": 1, "meaning": "第二寄存器被使用" },
+        { "id": "C_CTRL_HAZARD.idexe_valid", "name": "idexe_valid", "direction": "input", "width": 1, "meaning": "ID/EXE 有效" },
+        { "id": "C_CTRL_HAZARD.idexe_mem_read", "name": "idexe_mem_read", "direction": "input", "width": 1, "meaning": "ID/EXE 是 load" },
+        { "id": "C_CTRL_HAZARD.idexe_wa", "name": "idexe_wa", "direction": "input", "width": 5, "meaning": "ID/EXE 目的寄存器" },
+        { "id": "C_CTRL_HAZARD.br_taken", "name": "br_taken", "direction": "input", "width": 1, "meaning": "EXE 分支成立" },
+        { "id": "C_CTRL_HAZARD.halt_req", "name": "halt_req", "direction": "input", "width": 1, "meaning": "ID 级 trap" },
+        { "id": "C_CTRL_HAZARD.pc_write_en", "name": "pc_write_en", "direction": "output", "width": 1, "meaning": "PC 更新使能" },
+        { "id": "C_CTRL_HAZARD.ifid_write_en", "name": "ifid_write_en", "direction": "output", "width": 1, "meaning": "IF/ID 锁存使能" },
+        { "id": "C_CTRL_HAZARD.ifid_flush", "name": "ifid_flush", "direction": "output", "width": 1, "meaning": "IF/ID 清空" },
+        { "id": "C_CTRL_HAZARD.idexe_flush", "name": "idexe_flush", "direction": "output", "width": 1, "meaning": "ID/EXE 清空" },
+        { "id": "C_CTRL_HAZARD.stall", "name": "stall", "direction": "output", "width": 1, "meaning": "载入-使用暂停观察信号（仅 GUI/调试）", "observability_only": true },
+        { "id": "C_CTRL_HAZARD.halted", "name": "halted", "direction": "output", "width": 1, "meaning": "粘滞停机状态，halt_req 后保持到复位（仅 GUI/调试）", "observability_only": true }
+      ],
+      "behavior": "br_taken=1 → 优先：pc_write_en=1（PC←目标）, ifid_write_en=1, ifid_flush=1, idexe_flush=1，且不置 halted（更老的分支否决 ID 中的 trap）；else if halt_req → halted<=1 并保持到复位，pc_write_en=0, ifid_write_en=0, ifid_flush=1, idexe_flush=1；else if stall → pc_write_en=0, ifid_write_en=0, ifid_flush=0, idexe_flush=1；else 正常。halted=1 后持续冻结，直到复位。",
+      "implementation": "planned",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite.sv", "lines": "76-155", "note": "现有顶层没有任何冒险/清空控制" }
+      ],
+      "notes": "stall 只用于观察，无功能消费者。"
+    },
+    {
+      "id": "C_CTRL_FWD",
+      "name": "前递判定",
+      "name_en": "forwarding unit",
+      "stage": "全局控制",
+      "kind": "control_unit",
+      "description": "比较源寄存器编号与 EXE/MEM、MEM/WB 的目的寄存器，产生前递选择码。",
+      "ports": [
+        { "id": "C_CTRL_FWD.rs1", "name": "rs1", "direction": "input", "width": 5, "meaning": "EXE 源寄存器 1" },
+        { "id": "C_CTRL_FWD.rs2", "name": "rs2", "direction": "input", "width": 5, "meaning": "EXE 源寄存器 2" },
+        { "id": "C_CTRL_FWD.rs1_use", "name": "rs1_use", "direction": "input", "width": 1, "meaning": "rs1 被使用" },
+        { "id": "C_CTRL_FWD.rs2_use", "name": "rs2_use", "direction": "input", "width": 1, "meaning": "rs2 被使用" },
+        { "id": "C_CTRL_FWD.src1_from_pc", "name": "src1_from_pc", "direction": "input", "width": 1, "meaning": "src1 来自 PC，禁止前递" },
+        { "id": "C_CTRL_FWD.ex_wa", "name": "ex_wa", "direction": "input", "width": 5, "meaning": "EXE/MEM 目的寄存器" },
+        { "id": "C_CTRL_FWD.ex_wreg", "name": "ex_wreg", "direction": "input", "width": 1, "meaning": "EXE/MEM 写使能" },
+        { "id": "C_CTRL_FWD.ex_mem_read", "name": "ex_mem_read", "direction": "input", "width": 1, "meaning": "EXE/MEM 是 load" },
+        { "id": "C_CTRL_FWD.wb_wa", "name": "wb_wa", "direction": "input", "width": 5, "meaning": "MEM/WB 目的寄存器" },
+        { "id": "C_CTRL_FWD.wb_wreg", "name": "wb_wreg", "direction": "input", "width": 1, "meaning": "MEM/WB 写使能" },
+        { "id": "C_CTRL_FWD.fwd_a_sel", "name": "fwd_a_sel", "direction": "output", "width": 2, "meaning": "A 口前递选择" },
+        { "id": "C_CTRL_FWD.fwd_b_sel", "name": "fwd_b_sel", "direction": "output", "width": 2, "meaning": "B 口前递选择" }
+      ],
+      "behavior": "若 !src1_from_pc && rs1_use && ex_wreg && ex_wa!=0 && !ex_mem_read && ex_wa==rs1 → A=2；否则 wb_wreg && wb_wa!=0 && wb_wa==rs1 → A=1；否则 0。B 同理，用 rs2/rs2_use。",
+      "implementation": "planned",
+      "source": [
+        { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/exe_stage.sv", "lines": "23-35" }
+      ],
+      "notes": "无前递单元的现有 RTL 只能靠程序调度避免相关。"
+    }
+  ]
+}

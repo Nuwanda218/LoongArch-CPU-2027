@@ -6,7 +6,7 @@ const { layout, resetLayout } = useWorkbench()
 </script>
 <template>
   <header class="title-bar" data-testid="titlebar">
-    <div class="brand"><AppIcon name="cpu" :size="18" />TEMU Studio</div>
+    <div class="brand"><AppIcon name="cpu" :size="18" />TEMU GUI</div>
     <span class="project-name truncate" title="LoongArch32 Interactive CPU Laboratory"
       >LoongArch-CPU-2027 <span class="muted">— LoongArch32</span></span
     >

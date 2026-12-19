@@ -7,7 +7,7 @@ const assert = require('node:assert/strict')
 app.disableHardwareAcceleration()
 app.commandLine.appendSwitch('force-device-scale-factor', '1')
 const phase = process.argv[2] === 'before' ? 'before' : 'after'
-const output = join(__dirname, '../artifacts/gui-004', phase)
+const output = join(__dirname, '../artifacts/gui-006/visual', phase)
 const report = { electron: process.versions.electron, errors: [], frames: {} }
 let win
 const wait = () => new Promise((resolve) => setTimeout(resolve, 160))
@@ -160,9 +160,9 @@ async function checkInteractions() {
       [...document.querySelectorAll('.app-icon')].every(
         (el) => getComputedStyle(el, '::before').content !== 'none'
       )
-    results.inspectorTabs = [...document.querySelectorAll('.inspector [role=tab]')].every((el) =>
-      inside(el, el.parentElement)
-    )
+    results.inspectorRegisters =
+      document.querySelectorAll('.register-name').length === 32 &&
+      !document.querySelector('.inspector [role=tab]')
     results.terminalLocal = byId('terminal-input').closest('.panel-body').scrollTop > 2000
     byId('toggle-panel').click()
     await tick()
@@ -280,14 +280,18 @@ app.whenReady().then(async () => {
     await capture('registers-tabs')
     await run(() =>
       document
-        .querySelector('[data-testid="node-ALU"]')
+        .querySelector('[data-testid="node-C_EXE_ALU"]')
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     )
-    await click('view-component')
+    await click('full-graph')
     await click('panel-trace')
     await capture('component-trace')
     await click('view-system')
-    await click('inspector-changes')
+    await run(() =>
+      document
+        .querySelector('.system-cpu')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    )
     await click('panel-timeline')
     await capture('system-timeline')
     await click('view-datapath')
@@ -305,7 +309,7 @@ app.whenReady().then(async () => {
     await click('toggle-inspector')
     await capture('collapsed')
     await run(() => document.querySelector('[title="恢复默认布局"]').click())
-    await click('inspector-registers')
+    assert.ok(await run(() => document.querySelector('[data-testid=selection]') === null))
     await click('panel-terminal')
     for (const [i, key] of ['files', 'debug', 'cpu', 'memory', 'history', 'settings'].entries()) {
       if (!i) continue

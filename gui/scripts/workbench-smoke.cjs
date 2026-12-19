@@ -7,7 +7,7 @@ const { join } = require('node:path')
 // Software offscreen frames keep screenshots independent of desktop GPU state.
 app.disableHardwareAcceleration()
 
-const output = join(__dirname, '../artifacts/gui-005-bc')
+const output = join(__dirname, '../artifacts/gui-006', process.env.GUI_DEV_URL ? 'dev' : '.')
 mkdirSync(output, { recursive: true })
 const report = { checks: [], errors: [], sizes: [] }
 let win
@@ -46,7 +46,11 @@ app.whenReady().then(async () => {
     win.webContents.on('render-process-gone', (_event, details) =>
       report.errors.push(JSON.stringify(details))
     )
-    await win.loadFile(join(__dirname, '../out/renderer/index.html'))
+    if (process.env.GUI_DEV_URL) {
+      const url = new URL(process.env.GUI_DEV_URL)
+      assert.ok(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))
+      await win.loadURL(url.href)
+    } else await win.loadFile(join(__dirname, '../out/renderer/index.html'))
     await settle()
     check(
       'Workbench landmark is rendered',
@@ -198,14 +202,14 @@ app.whenReady().then(async () => {
     )
     await evaluate(() =>
       document
-        .querySelector('[data-testid="node-ALU"]')
+        .querySelector('[data-testid="node-C_EXE_ALU"]')
         .dispatchEvent(new MouseEvent('click', { bubbles: true }))
     )
     await settle()
     check(
       'CPU selection updates Inspector',
       await evaluate(() =>
-        document.querySelector('[data-testid="inspector"]').textContent.includes('算术逻辑功能块')
+        document.querySelector('[data-testid="inspector"]').textContent.includes('算术逻辑单元')
       )
     )
     await evaluate(() => {
@@ -286,7 +290,7 @@ app.whenReady().then(async () => {
             ?.textContent.includes('0x00000000') !== false
       )
     )
-    await evaluate(() => document.querySelector('[data-testid="inspector-registers"]').click())
+    await evaluate(() => document.querySelector('[data-testid="close-selection"]').click())
     await settle()
     check(
       'Registers reflect the shared fixture',
@@ -333,12 +337,169 @@ app.whenReady().then(async () => {
     await click('stage-EX')
     check('ADD reads pre-commit operands', (await detail()).includes('5 + 3 = 8'))
     await captureFrame('ex.png')
+    await evaluate(() =>
+      document
+        .querySelector('[data-testid="node-C_EXE_ALU"]')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    )
+    await settle()
+    check(
+      'ALU ports use committed inputs',
+      await evaluate(() =>
+        ['0x00000005', '0x00000003', '0x00000008', '0x18'].every((s) =>
+          document.querySelector('[data-testid=selection]').textContent.includes(s)
+        )
+      )
+    )
+    await captureFrame('probe.png')
+    await evaluate(() =>
+      document
+        .querySelector('[data-ports~="C_EXE_ALU.a"]')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    )
+    await settle()
+    check(
+      'Individual ALU input is selectable',
+      await evaluate(() =>
+        document.querySelector('[data-testid=selection]').textContent.includes('C_EXE_ALU.a')
+      )
+    )
+    await evaluate(() =>
+      document
+        .querySelector('[data-links~="L106"]')
+        .dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    )
+    await settle()
+    check(
+      'Signal detail identifies pins and width',
+      await evaluate(() =>
+        ['L106', '32 bit', 'EXE_FWD_A.out', 'EXE_ALU.a'].every((s) =>
+          document.querySelector('[data-testid=selection]').textContent.includes(s)
+        )
+      )
+    )
+    await click('close-selection')
+    await evaluate(() => {
+      const el = document.querySelector('.canvas-viewport')
+      el.dispatchEvent(
+        new WheelEvent('wheel', { bubbles: true, deltaY: -100, clientX: 780, clientY: 255 })
+      )
+    })
+    await settle()
+    check(
+      'Wheel zoom',
+      await evaluate(() => document.querySelector('.zoom-controls').textContent.includes('120%'))
+    )
+    check(
+      'Pan and hover do not issue a step',
+      await evaluate(() => {
+        const el = document.querySelector('.canvas-viewport')
+        const left = el.scrollLeft
+        const send = (type, x) =>
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              pointerId: 20,
+              clientX: x,
+              clientY: 260,
+              buttons: type === 'pointerup' ? 0 : 1,
+              bubbles: true
+            })
+          )
+        send('pointerdown', 780)
+        send('pointermove', 720)
+        send('pointerup', 720)
+        document
+          .querySelector('[data-testid=node-C_EXE_ALU]')
+          .dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 800, clientY: 230 }))
+        return (
+          el.scrollLeft > left &&
+          document.querySelector('[data-testid=step-count]').textContent.includes('4 / 9')
+        )
+      })
+    )
+    await settle()
+    check(
+      'Hover exposes source',
+      await evaluate(() =>
+        document.querySelector('[role=tooltip]')?.textContent.includes('C_EXE_ALU')
+      )
+    )
+    await evaluate(() => document.querySelector('[title="重置视图"]').click())
+    await settle()
+    check(
+      'Reset view fits without changing EX',
+      await evaluate(
+        () =>
+          document.querySelector('.canvas-viewport').scrollLeft === 0 &&
+          document.querySelector('.zoom-controls').textContent.includes('100%') &&
+          document.querySelector('[data-testid="stage-EX"]').getAttribute('aria-pressed') === 'true'
+      )
+    )
+
+    await click('maximize-cpu')
+    await click('toggle-panel')
+    await click('toggle-explorer')
+    check(
+      'Zoomed labels stay in component bounds',
+      await evaluate(() =>
+        [...document.querySelectorAll('.node:not(.pipe)')].every((n) => {
+          const box = n.querySelector('.shape').getBoundingClientRect()
+          const texts = [...n.querySelectorAll('text')].map((t) => t.getBoundingClientRect())
+          return (
+            texts.every(
+              (t) =>
+                t.x >= box.x - 1 &&
+                t.right <= box.right + 1 &&
+                t.y >= box.y - 1 &&
+                t.bottom <= box.bottom + 1
+            ) &&
+            (texts.length < 2 || texts[0].bottom <= texts[1].top + 1)
+          )
+        })
+      )
+    )
+    await captureFrame('add-focus.png')
+    await click('full-graph')
+    await captureFrame('full.png')
+    check(
+      'All hardware IDs are present in the rendered SVG',
+      await evaluate(() => {
+        const ids = (attr) =>
+          new Set(
+            [...document.querySelectorAll('[' + attr + ']')].flatMap((n) =>
+              n.getAttribute(attr).split(' ')
+            )
+          )
+        return (
+          document.querySelectorAll('.datapath .node').length === 33 &&
+          ids('data-ports').size === 300 &&
+          ids('data-links').size === 174
+        )
+      })
+    )
+    check(
+      'Full hardware keeps active paths and register history',
+      await evaluate(
+        () =>
+          document.querySelector('.datapath.full [data-links~="L106"].active') &&
+          document.querySelector('.net.idle') &&
+          getComputedStyle(document.querySelector('.net.idle')).opacity === '1' &&
+          document.querySelector('.instruction').textContent.includes('0x8000000C')
+      )
+    )
+    await click('full-graph')
+    await click('maximize-cpu')
+    await click('toggle-panel')
+    await click('toggle-explorer')
     await click('stage-MEM')
     check(
       'ADD has no data access',
       (await detail()).includes('无数据访存') &&
         (await evaluate(
-          () => !document.querySelector('[data-testid="node-D-MEM"].active, .wire.active')
+          () =>
+            !document.querySelector(
+              '[data-testid="node-C_MEM_DMEM"]:is(.active,.used), [data-links~="L141"]:is(.active,.used)'
+            )
         ))
     )
     await click('timeline-5')
@@ -348,7 +509,24 @@ app.whenReady().then(async () => {
       'Store address and value',
       ['Store', '0x80010000', '0x00000008'].every((part) => store.includes(part))
     )
+    check(
+      'Store uses forwarded rd, not a load or register write',
+      await evaluate(
+        () =>
+          !!document.querySelector('[data-links~="L131"].used') &&
+          !!document.querySelector('[data-links~="L144"].active') &&
+          !!document.querySelector('[data-links~="L159"].idle')
+      )
+    )
     await captureFrame('mem.png')
+    await click('panel-memory')
+    check(
+      'Memory highlights only the latest change',
+      await evaluate(
+        () => !!document.querySelector('[data-testid=memory-table] .changed[title*="0x00000008"]')
+      )
+    )
+    await click('panel-timeline')
     await click('stage-WB')
     check('Store has no register write', (await detail()).includes('无寄存器写回'))
     await click('view-system')
@@ -375,7 +553,21 @@ app.whenReady().then(async () => {
       'Load writeback uses memory',
       ['r16', 'Memory', '0x00000000', '0x00000008'].every((part) => wb.includes(part))
     )
+    check(
+      'WB selects load rather than ALU',
+      await evaluate(
+        () =>
+          !!document.querySelector('[data-links~="L157"].active') &&
+          !!document.querySelector('[data-links~="L156"].idle')
+      )
+    )
     await captureFrame('wb.png')
+    await click('panel-memory')
+    check(
+      'Load has no memory delta',
+      await evaluate(() => !document.querySelector('[data-testid=memory-table] .changed'))
+    )
+    await click('panel-timeline')
     await click('timeline-8')
     check(
       'Branch address matches the observed instruction',
@@ -392,6 +584,14 @@ app.whenReady().then(async () => {
     )
     await click('stage-EX')
     check('Taken branch target', (await detail()).includes('PC + 8 = 0x80000024'))
+    check(
+      'Comparator redirects next PC without ALU',
+      await evaluate(
+        () =>
+          !!document.querySelector('[data-links~="L028"].active') &&
+          !!document.querySelector('[data-testid="node-C_EXE_ALU"].idle')
+      )
+    )
     await captureFrame('branch.png')
     await click('stage-WB')
     check(
@@ -404,6 +604,43 @@ app.whenReady().then(async () => {
       await evaluate(() =>
         document.querySelector('.instruction').textContent.includes('0x80000024')
       )
+    )
+    check(
+      'All recorded stages preserve architecture and fixed geometry',
+      await evaluate(async () => {
+        const byId = (id) => document.querySelector('[data-testid="' + id + '"]')
+        const press = async (id) => {
+          byId(id).click()
+          await Promise.resolve()
+        }
+        const geometry = () =>
+          [...document.querySelectorAll('.node')].map((n) => n.getAttribute('transform')).join()
+        const baseline = geometry()
+        const status = () =>
+          [
+            byId('step-count'),
+            byId('inspector'),
+            document.querySelector('.instruction'),
+            byId('editor-area')
+          ]
+            .map((e) => e.textContent)
+            .join()
+        for (let i = 1; i <= 9; i++) {
+          await press('timeline-' + i)
+          const before = status()
+          for (const stage of ['IF', 'ID', 'EX', 'MEM', 'WB']) {
+            await press('stage-' + stage)
+            if (
+              byId('stage-' + stage).getAttribute('aria-pressed') !== 'true' ||
+              status() !== before ||
+              geometry() !== baseline ||
+              !byId('stage-details').textContent.trim()
+            )
+              return false
+          }
+        }
+        return true
+      })
     )
     await click('panel-terminal')
     win.setContentSize(800, 500)

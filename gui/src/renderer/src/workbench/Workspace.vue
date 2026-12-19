@@ -4,7 +4,7 @@ import { useWorkbench } from './useWorkbench'
 import ResizeHandle from './ResizeHandle.vue'
 import EditorArea from '../features/editor/EditorArea.vue' //源码区
 import CpuCanvas from '../features/cpu/CpuCanvas.vue' //CPU图
-import Inspector from '../features/inspector/Inspector.vue' //寄存器、部件及变化
+import Inspector from '../features/inspector/Inspector.vue' //架构状态及按需显示的部件详情
 const { layout } = useWorkbench()
 const root = ref<HTMLElement>()
 const props = defineProps<{ viewportWidth: number; sidebarScale: number }>()

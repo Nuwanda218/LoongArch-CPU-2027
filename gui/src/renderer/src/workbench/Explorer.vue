@@ -133,9 +133,9 @@ function select(event: Event): void {
           <span class="muted">未连接 TEMU</span>
         </div>
         <div v-else-if="state.activity === 'cpu'" class="side-info">
-          <h3>参考微架构</h3>
-          <p>选择画布部件查看说明。IF–WB 是逻辑观察阶段，不是 RTL 时钟周期。</p>
-          <p>可切换 System / Datapath / Component。</p>
+          <h3>LoongArch32 目标架构</h3>
+          <p>选择部件、端口或连线查看详情。IF–WB 为逻辑回放。</p>
+          <p>滚轮缩放，拖动平移。眼睛图标显示完整结构。</p>
         </div>
         <div v-else-if="state.activity === 'memory'" class="side-info">
           <h3>Memory Map</h3>

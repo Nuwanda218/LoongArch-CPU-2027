@@ -1,4 +1,5 @@
 import { computed, inject, onBeforeUnmount, provide, reactive, type InjectionKey } from 'vue'
+import { project } from '../features/cpu/signals'
 import { observe } from '../mock/observation'
 import { events, files, hex, snapshots } from '../mock/demo'
 
@@ -13,10 +14,11 @@ function createWorkbench() {
     furthest: 0,
     running: false,
     stage: 0,
-    selectedNode: 'PC',
-    canvasView: 'datapath' as 'system' | 'datapath' | 'component',
+    selectedNode: '',
+    fullGraph: false,
+    viewReset: 0,
+    canvasView: 'datapath' as 'system' | 'datapath',
     zoom: 1,
-    inspectorTab: 'registers' as 'registers' | 'component' | 'changes',
     format: 'hex',
     activity: 'files' as Activity,
     panel: 'terminal' as Panel,
@@ -24,7 +26,7 @@ function createWorkbench() {
     activeFile: 'asm',
     editorMode: 'stack' as 'stack' | 'tabs',
     logs: [
-      { kind: 'muted', text: 'TEMU Studio · 本地前端演示' },
+      { kind: 'muted', text: 'TEMU GUI · 本地前端演示' },
       { kind: 'info', text: 'MOCK session ready. 输入 help 查看可用命令。' }
     ]
   })
@@ -44,6 +46,7 @@ function createWorkbench() {
   const previous = computed(() => snapshots[Math.max(0, state.position - 1)]!)
   // Reset previews the first instruction. Step and timeline show the last commit.
   const observation = computed(() => observe(state.position))
+  const projection = computed(() => project(observation.value))
   const status = computed(() =>
     state.running
       ? '运行中'
@@ -124,8 +127,7 @@ function createWorkbench() {
   }
   function selectNode(node: string): void {
     state.selectedNode = node
-    state.inspectorTab = 'component'
-    layout.inspector = true
+    if (node && !layout.focus) layout.inspector = true
   }
   function resetLayout(): void {
     Object.assign(layout, {
@@ -141,6 +143,9 @@ function createWorkbench() {
     })
     state.editorMode = 'stack'
     state.zoom = 1
+    state.viewReset++
+    state.selectedNode = ''
+    state.fullGraph = false
   }
   function command(raw: string): void {
     const text = raw.trim()
@@ -176,6 +181,7 @@ function createWorkbench() {
     snapshot,
     previous,
     observation,
+    projection,
     status,
     log,
     step,

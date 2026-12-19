@@ -1,3 +1,4 @@
+import isa from '../../../../docs/cpu-architecture/instructions.json'
 import { DATA, events, hex, registerAliases, snapshots } from './demo'
 
 const formats = {
@@ -34,132 +35,169 @@ function registerName(index: number): string {
   return `r${index} ($${registerAliases[index]})`
 }
 
-// Only the instructions present in the fixed mock image are supported.
-function decode(word: number): { name: string; format: keyof typeof formats } {
-  if (word >>> 25 === 0x0a) return { name: 'LU12I.W', format: '1RI20' } as const
-  if (word >>> 17 === 8) return { name: 'ADD.W', format: '3R' } as const
-  if (word >>> 26 === 0x16) return { name: 'BEQ', format: '2RI16' } as const
-  const operations: Record<number, string> = { 10: 'ADDI.W', 162: 'LD.W', 166: 'ST.W' }
-  const name = operations[word >>> 22]
-  if (!name) throw new Error(`Unsupported mock word: ${hex(word)}`)
-  return { name, format: '2RI12' } as const
+// Match the design's mask, including the full-word TRAP. JS bitwise ops are signed.
+export function decode(word: number): (typeof isa.instructions)[number] | undefined {
+  return isa.instructions.find(
+    ({ encoding }) => (word & Number(encoding.mask)) >>> 0 === Number(encoding.match)
+  )
 }
 
-interface Execution {
-  op: string
-  left: string
-  right: string
-  result: string
-}
+type Frame = (typeof snapshots)[number]
+type Entry = (typeof events)[number]
+export type Observation = ReturnType<typeof describe>
 
-interface Observation {
-  event: (typeof events)[number]
-  before: (typeof snapshots)[number]
-  after: (typeof snapshots)[number]
-  preview: boolean
-  bytes: string
-  binary: string
-  format: keyof typeof formats
-  fields: { key: string; width: number; bits: string; range: string; value: string }[]
-  ex: Execution
-  access?: { address: number; write: boolean; value: number | undefined }
-  write?: { target: string; old: number; value: number; source: string }
-}
-
-// Reset previews the first transition. EOF retains the last completed one.
 export function observe(position: number): Observation {
   const index = Math.max(0, position - 1)
-  const event = events[index]!
-  const before = snapshots[index]!
-  const after = snapshots[index + 1]!
+  return describe(events[index]!, snapshots[index]!, snapshots[index + 1]!, position === 0)
+}
+
+// Pure projection of a recorded transition. Never mutate or advance the machine.
+// eslint-disable-next-line @typescript-eslint/explicit-function-return-type
+export function describe(event: Entry, before: Frame, after: Frame, preview = false) {
   const { word, pc } = event
-  const { name, format } = decode(word)
-  const binary = word.toString(2).padStart(32, '0')
+  const spec = decode(word)
+  const ctrl = spec?.control
+  const format = spec?.format ?? '未知'
+  const name = spec?.mnemonic.toUpperCase() ?? '未知'
+  const binary = (word >>> 0).toString(2).padStart(32, '0')
   const bytes = [0, 8, 16, 24].map((shift) => hex((word >>> shift) & 255).slice(-2)).join(' ')
   let cursor = 32
-  const layout: readonly (readonly [string, number])[] = formats[format]
+  const layout: readonly (readonly [string, number])[] = formats[
+    format as keyof typeof formats
+  ] ?? [['word', 32]]
   const fields = layout.map(([key, width]) => {
     const high = cursor - 1
     cursor -= width
     const bits = binary.slice(31 - high, 32 - cursor)
     const raw = parseInt(bits, 2)
+    const unsigned = key === 'si12' && ctrl?.imm_sel === '0'
     const value =
-      key === 'opcode'
+      key === 'opcode' || key === 'word'
         ? name
         : key.startsWith('r')
           ? 'r' + raw
           : key === 'si20'
-            ? `0x${raw.toString(16).toUpperCase()}`
-            : String(signExtend(raw, width))
-    return { key, width, bits, range: `${high}:${cursor}`, value }
+            ? '0x' + raw.toString(16).toUpperCase()
+            : String(unsigned ? raw : signExtend(raw, width))
+    return { key: unsigned ? 'ui12' : key, width, bits, range: `${high}:${cursor}`, value }
   })
 
   const rd = word & 31
   const rj = (word >>> 5) & 31
   const rk = (word >>> 10) & 31
+  const ra2 = ctrl?.ra2_sel ? rd : rk
   const reg = (n: number): string => `GPR[r${n}] = ${hex(before.registers[n]!)}`
-  const a = before.registers[rj]!
-  const imm = signExtend((word >>> 10) & 4095, 12)
-  const b = name === 'ADD.W' ? before.registers[rk]! : imm
-  const address = (a + imm) >>> 0
-  const access =
-    name === 'LD.W' || name === 'ST.W'
+  const a = ctrl?.src1_sel ? pc : ctrl?.rs1_use ? before.registers[rj] : undefined
+  const second = ctrl?.rs2_use ? before.registers[ra2] : undefined
+  const raw12 = (word >>> 10) & 4095
+  const upper = (word >>> 5) & 0xfffff
+  const imm =
+    ctrl?.imm_sel === '2'
+      ? (upper << 12) >>> 0
+      : ctrl?.imm_sel === '1'
+        ? signExtend(raw12, 12)
+        : ctrl?.imm_sel === '0'
+          ? raw12
+          : undefined
+  const b = ctrl?.src2_sel ? imm : second
+  const offset = signExtend((word >>> 10) & 65535, 16) * 4
+  const branch =
+    ctrl?.is_branch && a !== undefined && second !== undefined
       ? {
-          address,
-          write: name === 'ST.W',
-          value:
-            name === 'ST.W' ? before.registers[rd] : address === DATA ? before.memory : undefined
+          target: (pc + offset) >>> 0,
+          taken:
+            ctrl.branch_op === '0'
+              ? a === second
+              : ctrl.branch_op === '1'
+                ? a !== second
+                : a >>> 0 >= second >>> 0
         }
       : undefined
   const write =
-    event.write && rd !== 0
+    ctrl?.wreg && rd && event.write?.[0] === rd
       ? {
           target: registerName(rd),
           old: before.registers[rd]!,
           value: after.registers[rd]!,
-          source: name === 'LD.W' ? 'Memory' : name === 'LU12I.W' ? '立即数高位' : 'ALU'
+          source: ctrl.wb_sel ? 'Memory' : name === 'LU12I.W' ? 'ALU · PASS_B' : 'ALU'
+        }
+      : undefined
+  const address = a !== undefined && imm !== undefined ? (a + imm) >>> 0 : undefined
+  const size = ctrl?.mem_size === '0b01' ? 1 : 4
+  // The mock snapshot contains exactly one data word. Do not infer other locations.
+  const lane = address === undefined ? -1 : address - DATA
+  const memoryWord = lane >= 0 && lane + size <= 4 ? before.memory : undefined
+  const stored = size === 1 && second !== undefined ? second & 255 : second
+  const read =
+    size === 1 && memoryWord !== undefined
+      ? signExtend((memoryWord >>> (lane * 8)) & 255, 8) >>> 0
+      : memoryWord
+  const access =
+    (ctrl?.mem_read || ctrl?.mem_write) && address !== undefined
+      ? {
+          address,
+          size,
+          write: !!ctrl.mem_write,
+          value: ctrl.mem_write ? stored : read,
+          memoryWord
         }
       : undefined
 
-  function execution(): Execution {
-    if (name === 'LU12I.W') {
-      const upper = (word >>> 5) & 0xfffff
-      return {
-        op: 'LU12I.W',
-        left: `si20 = ${hex(upper)}`,
-        right: '左移 12 位',
-        result: `${hex(upper)} << 12 = ${hex(upper << 12)}`
-      }
-    }
-    if (name === 'BEQ') {
-      const offset = signExtend((word >>> 10) & 65535, 16) * 4
-      const taken = a === before.registers[rd]
-      return {
-        op: 'BEQ · 相等比较',
-        left: reg(rj),
-        right: reg(rd),
-        result: `${taken ? '跳转' : '顺序执行'} · PC + ${taken ? offset : 4} = ${hex(pc + (taken ? offset : 4))}`
-      }
-    }
-    return {
-      op: access ? `${name} · 有效地址` : 'ADD',
-      left: reg(rj),
-      right: name === 'ADD.W' ? reg(rk) : `SignExt(si12) = ${hex(imm)}`,
-      result: access ? `${hex(a)} + ${imm} = ${hex(address)}` : `${a} + ${b} = ${(a + b) >>> 0}`
-    }
+  // Arithmetic results are recorded writeback values. Loads/stores use the effective address.
+  const result = access?.address ?? (ctrl?.wb_sel === 0 ? write?.value : undefined)
+  const operation = !spec
+    ? '未知'
+    : branch || ctrl?.halt
+      ? name
+      : name === 'LU12I.W'
+        ? 'PASS_B'
+        : access || ['ADD.W', 'ADDI.W', 'PCADDU12I'].includes(name)
+          ? 'ADD'
+          : name
+  const ex = {
+    op: branch ? name + ' · 分支比较' : access ? name + ' · ADD 有效地址' : operation,
+    left: a === undefined ? '—' : ctrl?.src1_sel ? 'PC = ' + hex(pc) : reg(rj),
+    right:
+      b === undefined
+        ? '—'
+        : imm === undefined
+          ? reg(ra2)
+          : ctrl?.imm_sel === '2'
+            ? `${hex(upper)} << 12 = ${hex(imm)}`
+            : `${ctrl?.imm_sel === '1' ? 'SignExt(si12)' : 'ZeroExt(ui12)'} = ${hex(imm)}`,
+    result: branch
+      ? `${branch.taken ? '跳转' : '顺序执行'} · PC + ${branch.taken ? offset : 4} = ${hex(after.pc)}`
+      : result === undefined
+        ? '—'
+        : access
+          ? `${hex(a!)} + ${imm} = ${hex(result)}`
+          : operation === 'ADD'
+            ? `${a} + ${b} = ${result}`
+            : hex(result)
   }
-
   return {
     event,
     before,
     after,
-    preview: position === 0,
+    preview,
+    spec,
     bytes,
     fields,
     format,
     binary: binary.match(/.{8}/g)!.join(' '),
-    ex: execution(),
+    ex,
     access,
-    write
+    write,
+    branch,
+    rd,
+    rj,
+    rk,
+    ra2,
+    imm,
+    a,
+    b,
+    second,
+    result,
+    operation
   }
 }

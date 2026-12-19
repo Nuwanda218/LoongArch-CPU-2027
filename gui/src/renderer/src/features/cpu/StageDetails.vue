@@ -20,6 +20,7 @@ const { state, observation: record } = useWorkbench()
       <dd>{{ record.event.asm }}</dd>
     </dl>
 
+    <p v-else-if="!record.spec">未知指令 · 仅展示取指记录</p>
     <template v-else-if="state.stage === 1">
       <div class="format">
         格式 <strong>{{ record.format }}</strong> · 32 bit
@@ -65,9 +66,13 @@ const { state, observation: record } = useWorkbench()
         <dt>有效地址</dt>
         <dd>{{ hex(record.access.address) }}</dd>
         <dt>宽度</dt>
-        <dd>4 B · 32 bit</dd>
+        <dd>{{ record.access.size }} B · {{ record.access.size * 8 }} bit</dd>
         <dt>{{ record.access.write ? '写入值' : '读取值' }}</dt>
         <dd>{{ record.access.value === undefined ? '—' : hex(record.access.value) }}</dd>
+        <template v-if="record.access.write && record.access.memoryWord !== undefined">
+          <dt>内存字</dt>
+          <dd>{{ hex(record.before.memory) }} → {{ hex(record.after.memory) }}</dd>
+        </template>
       </dl>
       <p v-else>无数据访存</p>
     </template>
@@ -83,6 +88,7 @@ const { state, observation: record } = useWorkbench()
         <dt>来源</dt>
         <dd>{{ record.write.source }}</dd>
       </dl>
+      <p v-else-if="record.spec.control.wreg && record.rd">写回记录未知</p>
       <p v-else>无寄存器写回</p>
       <div class="result">
         <span>下一 PC</span><strong>{{ hex(record.after.pc) }}</strong>
