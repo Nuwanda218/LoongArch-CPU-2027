@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { BASE, DATA, program, hex, stages } from '../../mock/demo'
+import { BASE, DATA, hex, stages } from '../../mock/demo'
 import { useWorkbench } from '../../workbench/useWorkbench'
 import IconButton from '../../workbench/IconButton.vue'
 import Datapath from './Datapath.vue'
@@ -9,7 +9,8 @@ import { useViewport } from './useViewport'
 import StageDetails from './StageDetails.vue'
 import ViewTabs from '../../workbench/ViewTabs.vue'
 
-const { state, layout, snapshot, observation, selectNode } = useWorkbench()
+const { state, program, image, showPanel, historic, layout, snapshot, observation, selectNode } =
+  useWorkbench()
 const views = [
   { id: 'system', label: 'System' },
   { id: 'datapath', label: 'Datapath' }
@@ -23,6 +24,13 @@ interface SystemMemoryRegion {
   endExclusive: number //结束边界，不包含这个地址
 }
 
+function selectBlock(id: SystemMemoryRegion['id']): void {
+  selectNode(id)
+  if (!state.real) return
+  state.memoryAddress =
+    id === 'TEXT' ? observation.value.event.pc : (observation.value.access?.address ?? DATA)
+  showPanel('memory')
+}
 //初始化指令部分和数据部分
 const systemRegions: SystemMemoryRegion[] = [
   {
@@ -72,7 +80,7 @@ const systemBlocks = systemRegions.map((region, index) => {
 
 // Keep the observed instruction in a three-word window of the loaded image.
 const textStart = computed(() =>
-  Math.max(0, Math.min(observation.value.event.index - 1, program.length - 3))
+  Math.max(0, Math.min(observation.value.event.index - 1, program.value.length - 3))
 )
 const mappedAddress = computed(
   () => observation.value.access?.address ?? observation.value.event.pc
@@ -107,16 +115,17 @@ const systemLinks = computed(() => {
 })
 const systemRows = computed(() => {
   const { event, access } = observation.value
+  const dataBase = state.real && access ? (access.address & ~3) >>> 0 : DATA
   return {
-    TEXT: program.slice(textStart.value, textStart.value + 3).map((item) => ({
+    TEXT: program.value.slice(textStart.value, textStart.value + 3).map((item) => ({
       address: item.pc,
       value: item.asm.replace(/, /g, ',').replace(/ +/g, ' '),
       active: item.pc === event.pc
     })),
     DATA: [0, 4, 8].map((offset) => ({
-      address: DATA + offset,
+      address: dataBase + offset,
       value: offset === 0 ? hex(snapshot.value.memory) : '—',
-      active: access?.address === DATA + offset
+      active: state.real ? !!access && offset === 0 : access?.address === DATA + offset
     }))
   }
 })
@@ -127,7 +136,7 @@ const { scale, dragging, magnification, fit, resetView, zoomBy, down, move, up, 
 const keySignal = computed(() => {
   const o = observation.value
   const val = (n?: number): string => (n === undefined ? '—' : hex(n))
-  if (state.stage === 0) return 'Inst  ' + hex(o.event.word)
+  if (state.stage === 0 || (state.real && o.preview)) return 'Inst  ' + hex(o.event.word)
   if (!o.spec) return '未知指令'
   if (state.stage === 1)
     return [
@@ -157,8 +166,8 @@ const keySignal = computed(() => {
       <span
         v-if="state.canvasView === 'datapath'"
         class="model"
-        title="实验四目标结构 · 含 RTL 待实现部件。数值来自 Mock 与语义推导，淡化仅表示不参与有效结果。"
-        >目标架构 · Mock</span
+        title="实验四目标结构 · 含 RTL 待实现部件。端口按指令功能投影，淡化仅表示不参与有效结果。"
+        >目标架构 · {{ state.real ? (historic ? '历史' : 'TEMU') : 'Mock' }}</span
       >
       <IconButton
         data-testid="maximize-cpu"
@@ -275,7 +284,7 @@ const keySignal = computed(() => {
           <g class="system-memory" :transform="`translate(${systemMemory.x} ${systemMemory.y})`">
             <text x="0" y="-16" class="memory-title">MEMORY</text>
             <text :x="systemMemory.width" y="-16" text-anchor="end" class="memory-caption">
-              {{ mappedKiB }} KiB · 映射区域
+              {{ state.real ? '128 MiB · TEMU' : mappedKiB + ' KiB · 映射区域' }}
             </text>
             <!--两个内存块的位置-->
             <g
@@ -291,9 +300,9 @@ const keySignal = computed(() => {
               :aria-label="block.label"
               :data-testid="`node-${block.id}`"
               :transform="`translate(0 ${block.offsetY})`"
-              @click="selectNode(block.id)"
-              @keydown.enter.prevent="selectNode(block.id)"
-              @keydown.space.prevent="selectNode(block.id)"
+              @click="selectBlock(block.id)"
+              @keydown.enter.prevent="selectBlock(block.id)"
+              @keydown.space.prevent="selectBlock(block.id)"
             >
               <rect
                 x="0"
@@ -304,11 +313,15 @@ const keySignal = computed(() => {
               />
               <!--内存块的标签-->
               <text x="10" y="22" class="memory-title">
-                {{ block.label }}
+                {{ block.label }}{{ state.real && block.id === 'DATA' ? ' / RAM' : '' }}
               </text>
 
               <text :x="systemMemory.width - 10" y="22" text-anchor="end" class="memory-caption">
-                {{ block.sizeKiB }} KiB
+                {{
+                  state.real
+                    ? (block.id === 'TEXT' ? program.length * 4 : image?.dataSize) + ' B 装载'
+                    : block.sizeKiB + ' KiB'
+                }}
               </text>
               <g
                 v-for="(row, i) in systemRows[block.id]"
@@ -344,7 +357,7 @@ const keySignal = computed(() => {
                 text-anchor="end"
                 class="boundary"
               >
-                {{ hex(block.endExclusive) }}
+                {{ hex(state.real ? 0x88000000 : block.endExclusive) }}
               </text>
             </g>
           </g>
@@ -360,7 +373,7 @@ const keySignal = computed(() => {
       <span
         v-if="state.canvasView === 'system'"
         class="mapping"
-        :title="`虚拟地址 ${hex(mappedAddress)} → 物理地址 ${hex(mappedAddress & 0x7fffffff)} · 示例映射`"
+        :title="`虚拟地址 ${hex(mappedAddress)} → 物理地址 ${hex(mappedAddress & 0x7fffffff)}`"
       >
         {{ observation.preview ? '预览' : observation.access ? '访存' : '取指' }}
         <span class="address-kind">虚拟</span> <code>{{ hex(mappedAddress) }}</code> →
@@ -397,7 +410,7 @@ const keySignal = computed(() => {
       >
         <code>{{ hex(observation.event.pc) }}</code>
         <code>{{ observation.event.asm }}</code>
-        <span title="固定 Mock 指令的逻辑执行阶段，切换不提交指令，不代表 RTL 时钟周期。">{{
+        <span title="单条指令的逻辑执行阶段，切换不提交指令，不代表 RTL 时钟周期。">{{
           observation.preview ? '逻辑执行 · 预览' : '逻辑执行'
         }}</span>
       </div>

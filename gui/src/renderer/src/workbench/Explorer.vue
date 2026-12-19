@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { files } from '../mock/demo'
+
 import { useWorkbench } from './useWorkbench'
 import IconButton from './IconButton.vue'
 import AppIcon from './AppIcon.vue'
-const { state, layout, openFile, showPanel, resetLayout } = useWorkbench()
+const { state, files, available, layout, openFile, showPanel, resetLayout } = useWorkbench()
 const titles = {
   files: 'EXPLORER',
   debug: 'RUN & DEBUG',
@@ -16,7 +16,9 @@ const titles = {
 const title = computed(() => titles[state.activity])
 const projectOpen = ref(true)
 const editorsOpen = ref(true)
-const opened = computed(() => state.openFiles.map((id) => files.find((file) => file.id === id)!))
+const opened = computed(() =>
+  state.openFiles.map((id) => files.value.find((file) => file.id === id)!)
+)
 function select(event: Event): void {
   // Elements 2.5.1 emits the array directly; its declaration file differs.
   const detail = (event as CustomEvent<HTMLElement[] | { selectedItems: HTMLElement[] }>).detail
@@ -48,13 +50,15 @@ function select(event: Event): void {
         </button>
         <vscode-tree
           v-show="projectOpen"
+          v-if="available"
           indent-guides="onHover"
-          aria-label="前端示例文件"
+          :aria-label="state.real ? 'WSL 程序' : '前端示例文件'"
           @vsc-tree-select="select"
         >
           <vscode-tree-item open branch
             ><span slot="icon-branch"><AppIcon name="folder" /></span
-            ><span slot="icon-branch-opened"><AppIcon name="folder-opened" /></span>examples
+            ><span slot="icon-branch-opened"><AppIcon name="folder-opened" /></span
+            >{{ state.real ? 'WSL' : 'examples' }}
             <vscode-tree-item
               v-for="file in files.filter((f) => f.id !== 'disasm' && f.id !== 'readme')"
               :key="file.id"
@@ -72,14 +76,17 @@ function select(event: Event): void {
             ><span slot="icon-branch-opened"><AppIcon name="folder-opened" /></span
             >artifacts<vscode-tree-item
               data-file="disasm"
-              title="artifacts / demo.disasm"
+              :title="files.at(-1)?.path"
               :selected="state.activeFile === 'disasm'"
               data-testid="file-disasm"
               ><span slot="icon-leaf"><span class="file-mark disasm">D</span></span
-              ><span class="truncate">demo.disasm</span></vscode-tree-item
+              ><span class="truncate">{{
+                state.real ? state.program + '.disasm' : 'demo.disasm'
+              }}</span></vscode-tree-item
             ></vscode-tree-item
           >
           <vscode-tree-item
+            v-if="!state.real"
             data-file="readme"
             title="README.md"
             :selected="state.activeFile === 'readme'"
@@ -127,10 +134,16 @@ function select(event: Event): void {
       </template>
       <template v-else>
         <div v-if="state.activity === 'debug'" class="side-info">
-          <h3>Mock Session</h3>
-          <p>使用 Run、Pause、Step 和 Reset 浏览固定演示序列。</p>
+          <h3>{{ state.real ? 'TEMU' : 'Mock' }} Session</h3>
+          <p>
+            {{
+              state.real
+                ? 'Run 逐条采样，终端 c 原生执行，无法逐条回放。'
+                : '使用 Run、Pause、Step 和 Reset 浏览固定演示序列。'
+            }}
+          </p>
           <p>F5 运行 / 暂停<br />F10 指令单步<br />Shift+F5 复位</p>
-          <span class="muted">未连接 TEMU</span>
+          <span v-if="!state.real" class="muted">未连接 TEMU</span>
         </div>
         <div v-else-if="state.activity === 'cpu'" class="side-info">
           <h3>LoongArch32 目标架构</h3>
@@ -140,18 +153,18 @@ function select(event: Event): void {
         <div v-else-if="state.activity === 'memory'" class="side-info">
           <h3>Memory Map</h3>
           <p class="mono">.text 0x80000000<br />.data 0x80010000</p>
-          <p>地址与数值为前端示例。</p>
-          <vscode-button secondary @click="showPanel('memory')">查看示例内存</vscode-button>
+          <p>{{ state.real ? '128 MiB · 清除地址最高位' : '地址与数值为前端示例。' }}</p>
+          <vscode-button secondary @click="showPanel('memory')">查看内存</vscode-button>
         </div>
         <div v-else class="side-info">
-          <h3>演示历史</h3>
+          <h3>执行历史</h3>
           <p>浏览已播放快照，查看寄存器和内存变化。</p>
-          <p>历史浏览只操作本地 Mock，不具备真实后端反向执行能力。</p>
+          <p>浏览记录不会回退真实 CPU。</p>
           <vscode-button secondary @click="showPanel('timeline')">打开 Timeline</vscode-button>
         </div>
       </template>
     </div>
-    <div class="explorer-foot muted truncate"><AppIcon name="lock" :size="12" /> 只读示例</div>
+    <div class="explorer-foot muted truncate"><AppIcon name="lock" :size="12" /> 只读</div>
   </aside>
 </template>
 <style scoped>

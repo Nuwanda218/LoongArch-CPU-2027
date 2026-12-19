@@ -1,11 +1,14 @@
 import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { Service } from './temu/service'
+import type { Request } from '../shared/backend'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 
 function createWindow(): void {
   // Create the browser window.
-  const mainWindow = new BrowserWindow({ //创建一个桌面窗口
+  const mainWindow = new BrowserWindow({
+    //创建一个桌面窗口
     width: 900,
     height: 670,
     show: false,
@@ -13,16 +16,40 @@ function createWindow(): void {
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false
     }
   })
 
+  const wc = mainWindow.webContents
+  let service: Service | undefined
+  function dispose(): void {
+    void service?.dispose()
+    service = undefined
+  }
+  wc.on('will-navigate', (event) => event.preventDefault())
+  wc.on('did-start-navigation', (_e, _url, inPlace, main) => {
+    if (main && !inPlace) dispose()
+  })
+  wc.on('render-process-gone', dispose)
+  mainWindow.on('closed', () => {
+    ipcMain.removeHandler('temu')
+    dispose()
+  })
+  ipcMain.handle('temu', (e, req: Request) => {
+    if (e.sender !== wc || e.senderFrame !== wc.mainFrame) throw Error('非法来源')
+    service ??= new Service((event) => {
+      if (!wc.isDestroyed()) wc.send('temu-event', event)
+    })
+    return service.request(req)
+  })
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
+    if (/^https?:/.test(details.url)) void shell.openExternal(details.url)
     return { action: 'deny' }
   })
 
@@ -48,9 +75,6 @@ app.whenReady().then(() => {
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
   })
-
-  // IPC test
-  ipcMain.on('ping', () => console.log('pong'))
 
   createWindow()
 

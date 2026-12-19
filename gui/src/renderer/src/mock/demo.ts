@@ -1,8 +1,8 @@
 /** Fixed UI fixtures. These events are not produced by TEMU or an RTL simulation. */
 export const BASE = 0x80000000
 export const DATA = 0x80010000
-export const hex = (value: number): string =>
-  `0x${(value >>> 0).toString(16).padStart(8, '0').toUpperCase()}`
+export const hex = (value: number | undefined): string =>
+  value === undefined ? '—' : `0x${(value >>> 0).toString(16).padStart(8, '0').toUpperCase()}`
 
 export interface DemoEvent {
   asm: string

@@ -3,7 +3,7 @@ import { hex, registerAliases } from '../../mock/demo'
 import { useWorkbench } from '../../workbench/useWorkbench'
 import SelectionDetails from '../cpu/SelectionDetails.vue'
 import IconButton from '../../workbench/IconButton.vue'
-const { state, layout, snapshot, previous } = useWorkbench()
+const { state, layout, historic, snapshot, previous } = useWorkbench()
 function format(value: number): string {
   return state.format === 'dec'
     ? String(value | 0)
@@ -15,7 +15,7 @@ function format(value: number): string {
 <template>
   <aside class="inspector" data-testid="inspector" aria-label="CPU 状态检查器">
     <div class="region-title">
-      <span>CPU Inspector</span
+      <span>CPU Inspector {{ historic ? '· 历史' : '' }}</span
       ><IconButton icon="close" label="收起 Inspector" @click="layout.inspector = false" />
     </div>
     <SelectionDetails v-if="state.selectedNode" :key="state.selectedNode" />

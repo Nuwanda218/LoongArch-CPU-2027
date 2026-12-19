@@ -1,3 +1,4 @@
+import type { ArchitectureState, Instruction, InstructionRecord } from '../../../shared/backend'
 import isa from '../../../../docs/cpu-architecture/instructions.json'
 import { DATA, events, hex, registerAliases, snapshots } from './demo'
 
@@ -42,7 +43,7 @@ export function decode(word: number): (typeof isa.instructions)[number] | undefi
   )
 }
 
-type Frame = (typeof snapshots)[number]
+type Frame = ArchitectureState & { memory?: number }
 type Entry = (typeof events)[number]
 export type Observation = ReturnType<typeof describe>
 
@@ -53,7 +54,13 @@ export function observe(position: number): Observation {
 
 // Pure projection of a recorded transition. Never mutate or advance the machine.
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
-export function describe(event: Entry, before: Frame, after: Frame, preview = false) {
+export function describe(
+  event: Entry,
+  before: Frame,
+  after: Frame,
+  preview = false,
+  image?: Instruction[]
+) {
   const { word, pc } = event
   const spec = decode(word)
   const ctrl = spec?.control
@@ -124,8 +131,8 @@ export function describe(event: Entry, before: Frame, after: Frame, preview = fa
       : undefined
   const address = a !== undefined && imm !== undefined ? (a + imm) >>> 0 : undefined
   const size = ctrl?.mem_size === '0b01' ? 1 : 4
-  // The mock snapshot contains exactly one data word. Do not infer other locations.
-  const lane = address === undefined ? -1 : address - DATA
+  // Mock stores a single fixed word. TEMU captures the word for this access.
+  const lane = address === undefined ? -1 : image ? (size === 4 ? 0 : address & 3) : address - DATA
   const memoryWord = lane >= 0 && lane + size <= 4 ? before.memory : undefined
   const stored = size === 1 && second !== undefined ? second & 255 : second
   const read =
@@ -166,7 +173,7 @@ export function describe(event: Entry, before: Frame, after: Frame, preview = fa
             ? `${hex(upper)} << 12 = ${hex(imm)}`
             : `${ctrl?.imm_sel === '1' ? 'SignExt(si12)' : 'ZeroExt(ui12)'} = ${hex(imm)}`,
     result: branch
-      ? `${branch.taken ? '跳转' : '顺序执行'} · PC + ${branch.taken ? offset : 4} = ${hex(after.pc)}`
+      ? `${branch.taken ? '跳转' : '顺序执行'} · PC + ${branch.taken ? offset : 4} = ${hex((branch.taken ? branch.target : pc + 4) >>> 0)}`
       : result === undefined
         ? '—'
         : access
@@ -176,6 +183,7 @@ export function describe(event: Entry, before: Frame, after: Frame, preview = fa
             : hex(result)
   }
   return {
+    image,
     event,
     before,
     after,
@@ -200,4 +208,50 @@ export function describe(event: Entry, before: Frame, after: Frame, preview = fa
     result,
     operation
   }
+}
+
+export function describeRecord(
+  record: InstructionRecord | undefined,
+  cpu: ArchitectureState,
+  image: Instruction[]
+): Observation {
+  const pc = record?.pc ?? cpu.pc
+  const index = image.findIndex((i) => i.pc === pc)
+  const instr = record ?? image[index]!
+  const wb = record?.writeback
+  return describe(
+    {
+      pc,
+      index,
+      asm: instr.asm,
+      word: instr.word,
+      description: 'TEMU',
+      write: wb ? [wb.register, wb.value] : undefined
+    },
+    { ...(record?.before ?? cpu), memory: record?.access?.before },
+    { ...(record?.after ?? cpu), memory: record?.access?.after },
+    !record,
+    image
+  )
+}
+
+// Compare semantic expectations with the observed transition, never feed them back.
+export function diagnose(o: Observation): string | undefined {
+  const { event, after, access, branch, write, rd, spec } = o
+  const issues: string[] = []
+  if (!spec) issues.push('目标指令表未匹配')
+  if (after.pc !== (branch?.taken ? branch.target : event.pc + 4) >>> 0) issues.push('下一 PC')
+  if (spec?.control.wreg && rd && !write) issues.push('缺少写回')
+  if (event.write && !write) issues.push('非预期写回')
+  if (access?.write && access.value !== undefined && access.memoryWord !== undefined) {
+    const shift = (access.address & 3) * 8
+    const expected =
+      access.size === 4
+        ? access.value
+        : ((access.memoryWord & ~(255 << shift)) | (access.value << shift)) >>> 0
+    if (expected !== after.memory) issues.push('Store 内存变化')
+  }
+  if (access && !access.write && write && access.value !== write.value) issues.push('Load 写回')
+  if (issues.length) return hex(event.pc) + ' · 语义核验异常 ' + issues.join(' / ')
+  return undefined
 }

@@ -1,19 +1,37 @@
 <script setup lang="ts">
+import PortHover from './modules/PortHover.vue'
+import ModuleInspector from './modules/ModuleInspector.vue'
 import { computed, ref, watch } from 'vue'
 import { useWorkbench } from '../../workbench/useWorkbench'
 import { columns, boxes, routes, pins, junctions, width, height, type Box } from './layout'
-import {
-  componentById,
-  linkById,
-  portById,
-  linkLabel,
-  statusText,
-  linkId,
-  adjacent
-} from './hardware'
+import { componentById, linkById, portById, linkLabel, linkId, adjacent } from './hardware'
 import { scope, unknown, type Scope } from './signals'
 const { state, projection, observation, selectNode } = useWorkbench()
 const props = defineProps<{ scale: number }>()
+const preview = ref<InstanceType<typeof PortHover>>()
+const opened = ref<{ id: string; x: number }>()
+function inspect(e: Event | null, id: string): void {
+  preview.value?.close()
+  pointer.value = undefined
+  state.selectedNode = ''
+  const rect = (e?.currentTarget as Element | undefined)?.getBoundingClientRect()
+  opened.value = { id, x: rect ? rect.left + rect.width / 2 : innerWidth }
+}
+// Net endpoints in SelectionDetails navigate to the same inspector.
+watch(
+  () => state.selectedNode,
+  (id) => {
+    if (componentById.has(id)) inspect(null, id)
+  }
+)
+watch(
+  () => state.viewReset,
+  () => (opened.value = undefined)
+)
+watch(
+  () => props.scale,
+  () => preview.value?.close()
+)
 const picked = computed(() => new Set(state.selectedNode.split('|')))
 const pointer = ref<{ x: number; y: number; ids: string[] }>()
 watch(
@@ -44,8 +62,7 @@ const tooltip = computed(() => {
   if (!ids) return ''
   const id =
     ids.find((id) => rank([id]) === 'active') ?? ids.find((id) => rank([id]) === 'used') ?? ids[0]!
-  const part = componentById.get(id),
-    port = portById.get(id)
+  const port = portById.get(id)
   const related = adjacent.get(id) ?? []
   const link =
     linkById.get(id) ??
@@ -53,26 +70,6 @@ const tooltip = computed(() => {
     related.find((l) => rank([l.id]) === 'used') ??
     related[0]
   const sample = projection.value.readings.get(id) ?? unknown
-  if (part) {
-    const pins = part.ports
-      .filter((p) => projection.value.stages.has(p.id))
-      .sort((a, b) => Number(rank([b.id]) === 'active') - Number(rank([a.id]) === 'active'))
-    return [
-      part.name + ' · ' + statusText[part.implementation],
-      part.id,
-      ...pins
-        .slice(0, 4)
-        .map(
-          (p) =>
-            (p.direction === 'input' ? 'IN ' : 'OUT ') +
-            p.name +
-            ' [' +
-            p.width +
-            ']  ' +
-            (projection.value.readings.get(p.id)?.value ?? '—')
-        )
-    ].join('\n')
-  }
   return [
     port
       ? (port.direction === 'input' ? 'IN ' : 'OUT ') + port.name
@@ -154,6 +151,8 @@ const labels = computed(() =>
     :viewBox="'0 0 ' + width + ' ' + height"
     role="group"
     aria-label="LoongArch32 目标数据通路"
+    @pointerdown="preview?.close()"
+    @wheel="preview?.close()"
     @mouseleave="pointer = undefined"
   >
     <defs>
@@ -217,16 +216,17 @@ const labels = computed(() =>
       :data-testid="'node-' + b.id"
       :data-mode="b.mode"
       :data-rtl="componentById.get(b.id)?.implementation"
-      :class="['node', b.kind, b.mode, { selected: picked.has(b.id) }]"
+      :class="['node', b.kind, b.mode, { selected: opened?.id === b.id }]"
       role="button"
       :aria-label="componentById.get(b.id)?.name"
-      :aria-pressed="picked.has(b.id)"
+      :aria-pressed="opened?.id === b.id"
       tabindex="0"
-      @mousemove="hover($event, [b.id])"
-      @mouseleave="pointer = undefined"
-      @click="selectNode(b.id)"
-      @keydown.enter.prevent="selectNode(b.id)"
-      @keydown.space.prevent="selectNode(b.id)"
+      @mouseenter="preview?.enter($event, b.id)"
+      @mousemove="preview?.enter($event, b.id)"
+      @mouseleave="preview?.leave()"
+      @click="inspect($event, b.id)"
+      @keydown.enter.prevent="inspect($event, b.id)"
+      @keydown.space.prevent="inspect($event, b.id)"
     >
       <rect class="selection-ring" x="-6" y="-6" :width="b.w + 12" :height="b.h + 12" rx="4" />
       <path class="shape" :d="shape(b)" />
@@ -271,6 +271,8 @@ const labels = computed(() =>
       <circle class="contact" r="4" />
     </g>
   </svg>
+  <PortHover ref="preview" />
+  <ModuleInspector v-if="opened" :id="opened.id" :anchor="opened.x" @close="opened = undefined" />
   <Teleport to="body"
     ><div
       v-if="pointer"

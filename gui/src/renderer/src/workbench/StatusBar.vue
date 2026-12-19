@@ -2,18 +2,23 @@
 import { events, hex } from '../mock/demo'
 import { useWorkbench } from './useWorkbench'
 import AppIcon from './AppIcon.vue'
-const { state, snapshot, status } = useWorkbench()
+const { state, snapshot, live, available, historic, status } = useWorkbench()
 </script>
 <template>
   <footer class="status-bar" data-testid="statusbar">
-    <span class="connection" title="本地演示快照，未连接 TEMU"
-      ><AppIcon name="terminal" :size="14" />MOCK</span
+    <span class="connection" :title="state.error || status"
+      ><AppIcon name="terminal" :size="14" />{{ state.real ? 'TEMU' : 'MOCK' }}</span
     >
     <span>LoongArch32</span><span class="session-state">{{ status }}</span>
-    <span class="backend muted">未连接后端</span>
-    <span class="pc mono">PC {{ hex(snapshot.pc) }}</span>
+    <span class="backend muted">{{
+      state.real ? (available ? '已连接' : '未连接') : '未连接后端'
+    }}</span>
+    <span class="pc mono"
+      >PC {{ !available ? '—' : hex(state.real ? live?.cpu.pc : snapshot.pc) }}</span
+    >
     <span class="mono" data-testid="step-count"
-      >Steps {{ state.position }} / {{ events.length }}</span
+      >{{ historic ? '历史' : 'Steps' }} {{ state.position + state.offset }} /
+      {{ state.real ? state.furthest + state.offset : events.length }}</span
     >
     <span class="encoding">UTF-8</span>
   </footer>

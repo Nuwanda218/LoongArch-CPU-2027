@@ -207,9 +207,11 @@ app.whenReady().then(async () => {
     )
     await settle()
     check(
-      'CPU selection updates Inspector',
+      'CPU selection opens a non-modal Module Inspector',
       await evaluate(() =>
-        document.querySelector('[data-testid="inspector"]').textContent.includes('算术逻辑单元')
+        document
+          .querySelector('[data-testid="module-inspector"]')
+          .textContent.includes('算术逻辑单元')
       )
     )
     await evaluate(() => {
@@ -290,7 +292,7 @@ app.whenReady().then(async () => {
             ?.textContent.includes('0x00000000') !== false
       )
     )
-    await evaluate(() => document.querySelector('[data-testid="close-selection"]').click())
+    await evaluate(() => document.querySelector('[data-testid="module-close"]').click())
     await settle()
     check(
       'Registers reflect the shared fixture',
@@ -347,11 +349,12 @@ app.whenReady().then(async () => {
       'ALU ports use committed inputs',
       await evaluate(() =>
         ['0x00000005', '0x00000003', '0x00000008', '0x18'].every((s) =>
-          document.querySelector('[data-testid=selection]').textContent.includes(s)
+          document.querySelector('[data-testid=module-inspector]').textContent.includes(s)
         )
       )
     )
     await captureFrame('probe.png')
+    await click('module-close')
     await evaluate(() =>
       document
         .querySelector('[data-ports~="C_EXE_ALU.a"]')
@@ -417,6 +420,7 @@ app.whenReady().then(async () => {
         )
       })
     )
+    await settle()
     await settle()
     check(
       'Hover exposes source',

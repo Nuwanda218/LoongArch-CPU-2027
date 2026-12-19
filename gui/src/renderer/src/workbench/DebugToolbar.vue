@@ -1,18 +1,31 @@
 <script setup lang="ts">
-import { events } from '../mock/demo'
+import { programs, type Program } from '../../../shared/backend'
 import { useWorkbench } from './useWorkbench'
 import AppIcon from './AppIcon.vue'
 import IconButton from './IconButton.vue'
-const { state, layout, status, run, pause, step, reset } = useWorkbench()
+const {
+  state,
+  canStep,
+  capabilities,
+  connect,
+  historic,
+  seek,
+  layout,
+  status,
+  run,
+  pause,
+  step,
+  reset
+} = useWorkbench()
 </script>
 <template>
-  <div class="debug-toolbar" role="group" aria-label="前端演示运行控制" data-testid="debug-toolbar">
+  <div class="debug-toolbar" role="group" aria-label="运行控制" data-testid="debug-toolbar">
     <vscode-button
       secondary
       class="action"
-      :disabled="state.running || state.position === events.length"
-      aria-label="运行前端演示"
-      title="运行前端演示 · F5"
+      :disabled="!canStep || !capabilities.run"
+      aria-label="运行"
+      :title="state.real ? '可视化连续单步 · F5' : '运行 · F5'"
       data-testid="run-button"
       @click="run"
     >
@@ -21,7 +34,7 @@ const { state, layout, status, run, pause, step, reset } = useWorkbench()
     <vscode-button
       secondary
       class="action"
-      :disabled="!state.running"
+      :disabled="!state.running || !capabilities.pause"
       aria-label="暂停"
       title="暂停 · F5"
       data-testid="pause-button"
@@ -32,7 +45,7 @@ const { state, layout, status, run, pause, step, reset } = useWorkbench()
     <vscode-button
       secondary
       class="action"
-      :disabled="state.running || state.position === events.length"
+      :disabled="!canStep"
       aria-label="指令单步"
       title="指令单步 · F10"
       data-testid="step-button"
@@ -43,14 +56,41 @@ const { state, layout, status, run, pause, step, reset } = useWorkbench()
     <vscode-button
       secondary
       class="action"
-      aria-label="复位演示"
-      title="复位演示 · Shift+F5"
+      aria-label="复位"
+      :disabled="state.busy || !capabilities.reset"
+      title="复位 · Shift+F5"
       data-testid="reset-button"
       @click="reset"
     >
       <AppIcon name="reset" /><span>Reset</span>
     </vscode-button>
-    <span class="mode-label truncate">LoongArch32 · Demo sequence</span>
+    <select
+      data-testid="backend"
+      aria-label="后端"
+      :value="state.real ? 'temu' : 'mock'"
+      :disabled="state.busy || state.running"
+      @change="connect(($event.target as HTMLSelectElement).value === 'temu')"
+    >
+      <option value="mock">Mock</option>
+      <option value="temu">TEMU</option>
+    </select>
+    <select
+      v-if="state.real"
+      aria-label="测试程序"
+      data-testid="program"
+      :value="state.program"
+      :disabled="state.busy || state.running"
+      @change="connect(true, ($event.target as HTMLSelectElement).value as Program)"
+    >
+      <option v-for="p in programs" :key="p" :value="p">
+        {{ p === 'bin' ? 'inst.bin + data.bin' : p }}
+      </option>
+    </select>
+    <button v-if="historic" @click="seek(state.furthest)">返回实时</button>
+    <button v-if="state.real && !state.connected && !state.busy" @click="connect(true)">
+      重连
+    </button>
+    <span v-if="!state.real" class="mode-label truncate">LoongArch32 · Demo sequence</span>
     <span class="run-state" aria-live="polite"
       ><span class="state-dot" :class="{ running: state.running }" />{{ status }}</span
     >
@@ -63,6 +103,15 @@ const { state, layout, status, run, pause, step, reset } = useWorkbench()
   </div>
 </template>
 <style scoped>
+select,
+button {
+  margin-left: 4px;
+  background: var(--vscode-input-background);
+  color: inherit;
+  border: 1px solid var(--vscode-input-border);
+  padding: 2px 5px;
+  cursor: pointer;
+}
 .debug-toolbar {
   display: flex;
   align-items: center;

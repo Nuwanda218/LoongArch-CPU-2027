@@ -14,7 +14,7 @@ import {
   type Link
 } from './hardware'
 import { scope, unknown } from './signals'
-const { state, selectNode, projection, observation, snapshot } = useWorkbench()
+const { state, image, selectNode, projection, observation, snapshot } = useWorkbench()
 const selected = computed(() => state.selectedNode.split('|'))
 const part = computed(() => componentById.get(state.selectedNode))
 const ports = computed<Port[]>(
@@ -28,14 +28,29 @@ const links = computed<Link[]>(() =>
 )
 const system = computed<Record<string, string>>(() => ({
   'CPU CORE': 'LoongArch32 · PC ' + hex(snapshot.value.pc),
-  TEXT: hex(BASE) + ' – ' + hex(DATA - 1) + ' · 取指 ' + hex(observation.value.event.pc),
-  DATA:
-    hex(DATA) +
-    ' – ' +
-    hex(DATA + 65535) +
-    ' · ' +
-    (observation.value.access?.write ? hex(observation.value.before.memory) + ' → ' : '') +
-    hex(snapshot.value.memory)
+  TEXT: state.real
+    ? hex(BASE) +
+      ' · ' +
+      (image.value?.instructions.length ?? 0) * 4 +
+      ' B · 取指 ' +
+      hex(observation.value.event.pc)
+    : hex(BASE) + ' – ' + hex(DATA - 1) + ' · 取指 ' + hex(observation.value.event.pc),
+  DATA: state.real
+    ? hex(DATA) +
+      ' · ' +
+      image.value?.dataSize +
+      ' B · 访问 ' +
+      hex(observation.value.access?.address) +
+      ' · ' +
+      hex(observation.value.before.memory) +
+      ' → ' +
+      hex(snapshot.value.memory)
+    : hex(DATA) +
+      ' – ' +
+      hex(DATA + 65535) +
+      ' · ' +
+      (observation.value.access?.write ? hex(observation.value.before.memory) + ' → ' : '') +
+      hex(snapshot.value.memory)
 }))
 function weight(id: string): number {
   return { active: 0, used: 1, idle: 2 }[scope(projection.value, id, state.stage)]

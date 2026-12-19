@@ -1,0 +1,131 @@
+Welcome to TEMU!
+The executable is test_mem.
+For help, type "help"
+(temu) help
+help - Display informations about all supported commands
+c - Continue the execution of the program
+q - Exit TEMU
+si - si [N]: execute N instructions (default 1)
+info - info r|w: display registers / watchpoints
+x - x N EXPR: examine N words starting at EXPR
+p - p EXPR: evaluate an expression and print its value
+w - w EXPR: set a watchpoint on an expression
+d - d NO: delete a watchpoint by its number
+(temu) help info
+info - info r|w: display registers / watchpoints
+(temu) info r
+$zero		0x00000000		0
+ra		0x00000000		0
+$tp		0x00000000		0
+$sp		0x00000000		0
+a0		0x00000000		0
+$a1		0x00000000		0
+$a2		0x00000000		0
+$a3		0x00000000		0
+$a4		0x00000000		0
+$a5		0x00000000		0
+$a6		0x00000000		0
+$a7		0x00000000		0
+$t0		0x00000000		0
+$t1		0x00000000		0
+$t2		0x00000000		0
+$t3		0x00000000		0
+$t4		0x00000000		0
+$t5		0x00000000		0
+$t6		0x00000000		0
+$t7		0x00000000		0
+$t8		0x00000000		0
+$x		0x00000000		0
+$fp		0x00000000		0
+$s0		0x00000000		0
+$s1		0x00000000		0
+$s2		0x00000000		0
+$s3		0x00000000		0
+$s4		0x00000000		0
+$s5		0x00000000		0
+$s6		0x00000000		0
+$s7		0x00000000		0
+$s8		0x00000000		0
+$pc		0x80000000		-2147483648
+(temu) x 3 $pc
+[1;34m[./temu/src/monitor/expr.c,128,make_token] match rules[3] = "\$[a-zA-Z_][a-zA-Z0-9_]*" at position 0 with len 3: $pc[0m
+0x80000000: 0x15008004
+0x80000004: 0x03848c05
+0x80000008: 0x29800085
+(temu) p $pc
+[1;34m[./temu/src/monitor/expr.c,128,make_token] match rules[3] = "\$[a-zA-Z_][a-zA-Z0-9_]*" at position 0 with len 3: $pc[0m
+0x80000000	2147483648	-2147483648
+(temu) si 0
+Usage: si [N], N must be positive
+(temu) x 1 0xffffffff
+[1;34m[./temu/src/monitor/expr.c,128,make_token] match rules[1] = "0[xX][0-9a-fA-F]+" at position 0 with len 10: 0xffffffff[0m
+invalid memory range
+(temu) info bad
+Unknown subcommand 'bad'
+(temu) p 1/0
+[1;34m[./temu/src/monitor/expr.c,128,make_token] match rules[2] = "[0-9]+" at position 0 with len 1: 1[0m
+[1;34m[./temu/src/monitor/expr.c,128,make_token] match rules[13] = "/" at position 1 with len 1: /[0m
+[1;34m[./temu/src/monitor/expr.c,128,make_token] match rules[2] = "[0-9]+" at position 2 with len 1: 0[0m
+division by zero
+(temu) w $a0
+[1;34m[./temu/src/monitor/expr.c,128,make_token] match rules[3] = "\$[a-zA-Z_][a-zA-Z0-9_]*" at position 0 with len 3: $a0[0m
+Watchpoint 1: $a0 (initial value = 0x00000000)
+(temu) info w
+Num  Expression                       Value
+1    $a0                              0x00000000
+(temu) c
+[1;34m[./temu/src/monitor/expr.c,128,make_token] match rules[3] = "\$[a-zA-Z_][a-zA-Z0-9_]*" at position 0 with len 3: $a0[0m
+
+Watchpoint 1: $a0
+Old value = 0x00000000 (0)
+New value = 0x80400000 (-2143289344)
+(temu) d 1
+Deleted watchpoint 1
+(temu) si 1
+       4:   03 84 8c 05         ori	$a1,	$zero,	0x123
+(temu) si 1
+       8:   29 80 00 85         st.w	$a1,	a0,	0
+(temu) x 2 0x80400000
+[1;34m[./temu/src/monitor/expr.c,128,make_token] match rules[1] = "0[xX][0-9a-fA-F]+" at position 0 with len 10: 0x80400000[0m
+0x80400000: 0x00000123
+0x80400004: 0x00000000
+(temu) c
+[1;31mtemu: HIT GOOD TRAP[0m at $pc = 0x80000034
+
+(temu) info r
+$zero		0x00000000		0
+ra		0x00000000		0
+$tp		0x00000000		0
+$sp		0x00000000		0
+a0		0x80400000		-2143289344
+$a1		0x00000123		291
+$a2		0x00000456		1110
+$a3		0x00000123		291
+$a4		0x00000456		1110
+$a5		0x0000007f		127
+$a6		0x0000007f		127
+$a7		0x00000080		128
+$t0		0xffffff80		-128
+$t1		0x00000000		0
+$t2		0x00000000		0
+$t3		0x00000000		0
+$t4		0x00000000		0
+$t5		0x00000000		0
+$t6		0x00000000		0
+$t7		0x00000000		0
+$t8		0x00000000		0
+$x		0x00000000		0
+$fp		0x00000000		0
+$s0		0x00000000		0
+$s1		0x00000000		0
+$s2		0x00000000		0
+$s3		0x00000000		0
+$s4		0x00000000		0
+$s5		0x00000000		0
+$s6		0x00000000		0
+$s7		0x00000000		0
+$s8		0x00000000		0
+$pc		0x80000038		-2147483592
+(temu) si
+Program execution has ended. To restart the program, exit TEMU and run again.
+(temu) q

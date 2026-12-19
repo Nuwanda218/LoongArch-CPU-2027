@@ -1,0 +1,12 @@
+Welcome to TEMU!
+The executable is invalid.
+For help, type "help"
+(temu) si
+invalid opcode(pc = 0x00000000): ff ff ff ff ...
+
+There are two cases which will trigger this unexpected exception:
+1. The instruction at pc = 0x00000000 is not implemented.
+2. Something is implemented incorrectly.
+Find this pc value(0x00000000) in the disassembling result to distinguish which case it is.
+
+temu: ./temu/src/cpu/special.c:21: inv: Assertion `0' failed.

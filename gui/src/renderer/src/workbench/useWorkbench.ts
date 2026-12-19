@@ -1,8 +1,6 @@
-import { computed, inject, onBeforeUnmount, provide, reactive, type InjectionKey } from 'vue'
-import { project } from '../features/cpu/signals'
-import { observe } from '../mock/observation'
-import { events, files, hex, snapshots } from '../mock/demo'
-
+import { inject, provide, reactive, type InjectionKey } from 'vue'
+import { hex } from '../mock/demo'
+import { initialSession, simulationSession } from '../simulation/session'
 export type Panel = 'terminal' | 'memory' | 'timeline' | 'trace' | 'output'
 export type Activity = 'files' | 'debug' | 'cpu' | 'memory' | 'history' | 'settings'
 
@@ -10,10 +8,7 @@ export type Activity = 'files' | 'debug' | 'cpu' | 'memory' | 'history' | 'setti
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 function createWorkbench() {
   const state = reactive({
-    position: 0,
-    furthest: 0,
-    running: false,
-    stage: 0,
+    ...initialSession(),
     selectedNode: '',
     fullGraph: false,
     viewReset: 0,
@@ -42,65 +37,14 @@ function createWorkbench() {
     expandedPanel: false,
     focus: '' as '' | 'editor' | 'cpu'
   })
-  const snapshot = computed(() => snapshots[state.position]!)
-  const previous = computed(() => snapshots[Math.max(0, state.position - 1)]!)
-  // Reset previews the first instruction. Step and timeline show the last commit.
-  const observation = computed(() => observe(state.position))
-  const projection = computed(() => project(observation.value))
-  const status = computed(() =>
-    state.running
-      ? '运行中'
-      : state.position === events.length
-        ? '演示完成'
-        : state.position
-          ? '已暂停'
-          : '就绪'
-  )
-  let timer: ReturnType<typeof setInterval> | undefined
-
   function log(text: string, kind = 'info'): void {
     state.logs.push({ text, kind })
     if (state.logs.length > 200) state.logs.splice(0, state.logs.length - 200)
   }
-  function pause(): void {
-    if (timer) clearInterval(timer)
-    timer = undefined
-    state.running = false
-  }
-  function step(count = 1): void {
-    if (state.running) return
-    const end = Math.min(events.length, state.position + Math.max(1, Math.min(100, count)))
-    while (state.position < end) {
-      log(`${hex(snapshot.value.pc)}  ${events[state.position]!.asm}`, 'success')
-      state.position++
-    }
-    state.furthest = Math.max(state.furthest, state.position)
-    state.stage = 0
-  }
-  function run(): void {
-    if (state.running || state.position >= events.length) return
-    state.running = true
-    timer = setInterval(() => {
-      state.running = false
-      step()
-      if (state.position >= events.length) pause()
-      else state.running = true
-    }, 650)
-  }
-  function reset(): void {
-    pause()
-    state.position = 0
-    state.furthest = 0
-    state.stage = 0
-    log('已复位前端演示序列。', 'muted')
-  }
-  function seek(position: number): void {
-    pause()
-    state.position = Math.max(0, Math.min(state.furthest, position))
-    state.stage = 0
-  }
+  const session = simulationSession(state, log)
+  const { files, snapshot, pause, step, run, reset } = session
   function openFile(id: string): void {
-    if (!files.some((file) => file.id === id)) return
+    if (!files.value.some((file) => file.id === id)) return
     if (!state.openFiles.includes(id)) state.openFiles.push(id)
     state.activeFile = id
     layout.focus = ''
@@ -150,6 +94,10 @@ function createWorkbench() {
   function command(raw: string): void {
     const text = raw.trim()
     if (!text) return
+    if (state.real) {
+      session.terminal(text)
+      return
+    }
     log(`(mock) ${text}`, 'command')
     if (text === 'help')
       log(
@@ -174,21 +122,11 @@ function createWorkbench() {
     else if (text === 'clear') state.logs = []
     else log(`未支持的前端演示命令：${text}。输入 help 查看说明。`, 'error')
   }
-  onBeforeUnmount(pause)
   return {
     state,
     layout,
-    snapshot,
-    previous,
-    observation,
-    projection,
-    status,
+    ...session,
     log,
-    step,
-    run,
-    pause,
-    reset,
-    seek,
     openFile,
     closeFile,
     showPanel,

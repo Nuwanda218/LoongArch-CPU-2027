@@ -2,9 +2,24 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { BASE, DATA, events, hex, snapshots } from '../mock/demo'
 import { useWorkbench, type Panel } from './useWorkbench'
+import LiveMemory from './LiveMemory.vue'
 import ViewTabs from './ViewTabs.vue'
 import IconButton from './IconButton.vue'
-const { state, layout, snapshot, previous, command, seek, log } = useWorkbench()
+const {
+  state,
+  available,
+  record,
+  records,
+  historic,
+  writes,
+  image,
+  layout,
+  snapshot,
+  previous,
+  command,
+  seek,
+  log
+} = useWorkbench()
 const tabs: { id: Panel; label: string }[] = [
   { id: 'terminal', label: 'TERMINAL' },
   { id: 'memory', label: 'MEMORY' },
@@ -15,17 +30,19 @@ const tabs: { id: Panel; label: string }[] = [
 const input = ref('')
 function clearTerminal(): void {
   state.logs = []
-  log('已清空本地演示终端。', 'muted')
+  log('已清空终端。', 'muted')
 }
 const body = ref<HTMLElement>()
 const history: string[] = []
 let historyPosition = 0
 const trace = computed(() =>
-  events
-    .slice(0, state.position)
-    .flatMap((event) =>
-      event.write ? [{ pc: event.pc, register: event.write[0], value: event.write[1] }] : []
-    )
+  state.real
+    ? writes
+    : events
+        .slice(0, state.position)
+        .flatMap((event) =>
+          event.write ? [{ pc: event.pc, register: event.write[0], value: event.write[1] }] : []
+        )
 )
 function submit(): void {
   const value = input.value.trim()
@@ -63,7 +80,7 @@ watch(() => (state.panel === 'terminal' ? state.logs.at(-1) : state.panel), reve
         <IconButton
           v-if="state.panel === 'terminal'"
           icon="clear-all"
-          label="清空演示终端"
+          label="清空终端"
           @click="clearTerminal"
         /><IconButton
           :icon="layout.expandedPanel ? 'chevron-down' : 'chevron-up'"
@@ -91,19 +108,24 @@ watch(() => (state.panel === 'terminal' ? state.logs.at(-1) : state.panel), reve
           {{ entry.text }}
         </div>
         <form class="terminal-form" @submit.prevent="submit">
-          <label for="mock-command">(mock)</label
+          <label for="mock-command">({{ state.real ? 'temu' : 'mock' }})</label
           ><input
             id="mock-command"
             v-model="input"
             data-testid="terminal-input"
-            aria-label="本地演示命令，输入 help 查看帮助"
-            placeholder="输入本地演示命令"
+            aria-label="终端命令，输入 help 查看帮助"
+            :disabled="state.real && (!available || state.running || state.busy || historic)"
+            :placeholder="
+              state.real ? 'TEMU Monitor · c 原生连续执行，无法暂停' : '输入本地演示命令'
+            "
             autocomplete="off"
             spellcheck="false"
             @keydown="recall"
           />
         </form>
       </template>
+      <p v-else-if="!available">{{ state.error || '后端未连接' }}</p>
+      <LiveMemory v-else-if="state.real && state.panel === 'memory'" />
       <template v-else-if="state.panel === 'memory'">
         <div class="memory-map">
           <span
@@ -140,7 +162,7 @@ watch(() => (state.panel === 'terminal' ? state.logs.at(-1) : state.panel), reve
               <td v-for="shift in [0, 8, 16, 24]" :key="shift">
                 {{
                   offset === 0
-                    ? ((snapshot.memory >>> shift) & 255)
+                    ? ((snapshot.memory! >>> shift) & 255)
                         .toString(16)
                         .padStart(2, '0')
                         .toUpperCase()
@@ -151,6 +173,40 @@ watch(() => (state.panel === 'terminal' ? state.logs.at(-1) : state.panel), reve
             </tr>
           </tbody>
         </table>
+      </template>
+      <template v-else-if="state.real && state.panel === 'timeline'">
+        <p class="panel-note">
+          {{ historic ? '历史观察 · CPU 未回退' : '实时位置' }}
+          {{ state.gap ? '· 原生批量执行后重新计数' : '' }}
+          {{ state.offset ? '· 仅保留最近 512 条' : '' }}
+          <template v-if="record"
+            >{{ hex(record.pc) }} → {{ hex(record.nextPc) }} · {{ record.asm }}
+            <span v-for="n in record.changed" :key="n">
+              r{{ n }} {{ hex(record.before.registers[n]) }} →
+              {{ hex(record.after.registers[n]) }}</span
+            >
+            <span v-if="record.access">
+              [{{ hex(record.access.address) }}] {{ hex(record.access.before) }} →
+              {{ hex(record.access.after) }}</span
+            ></template
+          >
+        </p>
+        <div class="timeline">
+          <vscode-button
+            v-for="(row, i) in records"
+            :key="state.offset + i"
+            secondary
+            :data-testid="'timeline-' + (i + 1)"
+            :disabled="state.busy || state.running"
+            :title="row.asm"
+            :class="{ 'is-active': state.position === i + 1 }"
+            @click="seek(i + 1)"
+            ><span class="timeline-item"
+              >{{ i + 1 + state.offset }} {{ row.asm.split(' ')[0] }}
+              <small>{{ hex(row.pc) }}</small></span
+            ></vscode-button
+          >
+        </div>
       </template>
       <template v-else-if="state.panel === 'timeline'">
         <p class="panel-note">
@@ -192,7 +248,10 @@ watch(() => (state.panel === 'terminal' ? state.logs.at(-1) : state.panel), reve
         </div>
       </template>
       <template v-else-if="state.panel === 'trace'">
-        <p class="panel-note">
+        <p v-if="state.real" class="panel-note">
+          TEMU · golden_trace.txt · 本次会话最近 4096 条写回
+        </p>
+        <p v-else class="panel-note">
           MOCK writeback trace · 仅展示寄存器写回，Store 不在此表中；不是实际导出的 Golden Trace
         </p>
         <table v-if="trace.length" class="data-table">
@@ -204,15 +263,22 @@ watch(() => (state.panel === 'terminal' ? state.logs.at(-1) : state.panel), reve
             </tr>
           </thead>
           <tbody>
-            <tr v-for="row in trace" :key="row.pc">
+            <tr v-for="(row, i) in trace" :key="i">
               <td>{{ hex(row.pc) }}</td>
               <td>r{{ row.register }}</td>
               <td>{{ hex(row.value) }}</td>
             </tr>
           </tbody>
         </table>
-        <p v-else class="muted">尚无演示写回记录。</p>
+        <p v-else class="muted">尚无写回记录。</p>
       </template>
+      <div v-else-if="state.real" class="output-info">
+        TEMU · {{ image?.path }}
+        <p>inst.bin SHA256 {{ image?.digest }}</p>
+        <p v-for="(entry, i) in state.logs.filter((e) => e.kind === 'error')" :key="i">
+          {{ entry.text }}
+        </p>
+      </div>
       <template v-else
         ><div class="output-info">
           <span class="ready">TEMU GUI · Mock</span>

@@ -1,22 +1,15 @@
-import { contextBridge } from 'electron'
-import { electronAPI } from '@electron-toolkit/preload'
-
-// Custom APIs for renderer
-const api = {}
-
-// Use `contextBridge` APIs to expose Electron APIs to
-// renderer only if context isolation is enabled, otherwise
-// just add to the DOM global.
-if (process.contextIsolated) {
-  try {
-    contextBridge.exposeInMainWorld('electron', electronAPI)
-    contextBridge.exposeInMainWorld('api', api)
-  } catch (error) {
-    console.error(error)
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { Bridge, BackendEvent } from '../shared/backend'
+const api: Bridge = {
+  open: (program) => ipcRenderer.invoke('temu', { action: 'open', program }),
+  step: () => ipcRenderer.invoke('temu', { action: 'step' }),
+  memory: (address, count) => ipcRenderer.invoke('temu', { action: 'memory', address, count }),
+  command: (text) => ipcRenderer.invoke('temu', { action: 'command', text }),
+  close: () => ipcRenderer.invoke('temu', { action: 'close' }),
+  listen: (listener) => {
+    const handle = (_: IpcRendererEvent, event: BackendEvent): void => listener(event)
+    ipcRenderer.on('temu-event', handle)
+    return () => ipcRenderer.removeListener('temu-event', handle)
   }
-} else {
-  // @ts-ignore (define in dts)
-  window.electron = electronAPI
-  // @ts-ignore (define in dts)
-  window.api = api
 }
+contextBridge.exposeInMainWorld('temu', api)

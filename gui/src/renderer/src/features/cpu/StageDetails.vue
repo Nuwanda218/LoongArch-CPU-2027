@@ -20,6 +20,7 @@ const { state, observation: record } = useWorkbench()
       <dd>{{ record.event.asm }}</dd>
     </dl>
 
+    <p v-else-if="state.real && record.preview">尚未执行，当前仅预览取指。</p>
     <p v-else-if="!record.spec">未知指令 · 仅展示取指记录</p>
     <template v-else-if="state.stage === 1">
       <div class="format">

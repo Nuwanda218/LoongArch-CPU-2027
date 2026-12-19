@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { files, type DemoFile } from '../../mock/demo'
+import { type DemoFile } from '../../mock/demo'
 import { useWorkbench } from '../../workbench/useWorkbench'
 import IconButton from '../../workbench/IconButton.vue'
 import ViewTabs from '../../workbench/ViewTabs.vue'
 import AppIcon from '../../workbench/AppIcon.vue'
 import EditorActions from './EditorActions.vue'
-const { state, openFile, closeFile } = useWorkbench()
+const { state, files, program, record, snapshot, historic, openFile, closeFile } = useWorkbench()
 const root = ref<HTMLElement>()
 let observer: ResizeObserver | undefined
 function revealCurrentLine(): void {
@@ -29,7 +29,13 @@ onMounted(() => {
 })
 onBeforeUnmount(() => observer?.disconnect())
 watch(
-  () => [state.position, state.activeFile, state.editorMode, state.openFiles.join(',')],
+  () => [
+    state.revision,
+    state.position,
+    state.activeFile,
+    state.editorMode,
+    state.openFiles.join(',')
+  ],
   async () => {
     await nextTick()
     revealCurrentLine()
@@ -37,7 +43,7 @@ watch(
   { immediate: true }
 )
 const opened = computed(() =>
-  state.openFiles.map((id) => files.find((file) => file.id === id)!).filter(Boolean)
+  state.openFiles.map((id) => files.value.find((file) => file.id === id)!).filter(Boolean)
 )
 const tabs = computed(() => opened.value.map((file) => ({ id: file.id, label: file.name })))
 const visible = computed(() =>
@@ -45,7 +51,19 @@ const visible = computed(() =>
     ? opened.value
     : opened.value.filter((file) => file.id === state.activeFile)
 )
+const byPC = computed(() => new Map(program.value.map((row, i) => [row.pc, i])))
 function lineClass(file: DemoFile, index: number): Record<string, boolean> {
+  if (state.real) {
+    const line = (pc?: number): number | undefined => {
+      const i = pc === undefined ? undefined : byPC.value.get(pc)
+      if (i === undefined) return undefined
+      return file.id === 'asm' ? program.value[i]?.line : i + 1
+    }
+    return {
+      next: (historic.value || !state.ended) && line(snapshot.value.pc) === index + 1,
+      last: line(record.value?.pc) === index + 1
+    }
+  }
   return {
     next:
       file.eventLines[state.position] === index + 1 &&
@@ -68,13 +86,15 @@ function color(token: string, line: string): string {
 }
 </script>
 <template>
-  <section ref="root" class="editor-area" data-testid="editor-area" aria-label="源码示例">
+  <section ref="root" class="editor-area" data-testid="editor-area" aria-label="程序源码">
     <template v-if="!opened.length">
       <div class="region-title"><span>源码</span><EditorActions /></div>
       <div class="empty-state">
         <AppIcon name="files" :size="28" />
-        <p>从 Explorer 重新打开示例文件</p>
-        <vscode-button secondary @click="openFile('asm')">打开 demo.S</vscode-button>
+        <p>从 Explorer 重新打开文件</p>
+        <vscode-button secondary @click="openFile(state.real ? 'disasm' : 'asm')"
+          >打开 {{ state.real ? '反汇编' : 'demo.S' }}</vscode-button
+        >
       </div>
     </template>
     <div v-else class="editor-stack">
@@ -90,7 +110,7 @@ function color(token: string, line: string): string {
             v-if="state.editorMode === 'tabs'"
             v-model="state.activeFile"
             prefix="source"
-            label="已打开示例文件"
+            label="已打开文件"
             :tabs="tabs"
           >
             <template #default="{ tab }"
@@ -170,9 +190,15 @@ function color(token: string, line: string): string {
       </article>
     </div>
     <div class="editor-legend">
-      <AppIcon name="arrow-small-right" />下一条<AppIcon name="check" :size="12" />最近提交<span
-        >示例映射</span
-      >
+      <AppIcon name="arrow-small-right" />下一条<AppIcon name="check" :size="12" />最近提交<span>{{
+        state.real
+          ? historic
+            ? '历史观察'
+            : state.program === 'bin'
+              ? '镜像地址'
+              : 'ELF · DWARF'
+          : '示例映射'
+      }}</span>
     </div>
   </section>
 </template>

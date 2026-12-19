@@ -1,8 +1,6 @@
-import { ElectronAPI } from '@electron-toolkit/preload'
-
+import type { Bridge } from '../shared/backend'
 declare global {
   interface Window {
-    electron: ElectronAPI
-    api: unknown
+    temu: Bridge
   }
 }

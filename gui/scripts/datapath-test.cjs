@@ -158,6 +158,50 @@ const invalid = project(
 )
 assert(!invalid.stages.has('C_EXE_ALU') && !invalid.stages.has('L159'))
 assert.equal(value(invalid, 20), undefined)
+const { moduleFrame, memoryRows } = require('../src/renderer/src/features/cpu/modules/model.ts')
+const { diagram } = require('../src/renderer/src/features/cpu/modules/diagram.ts')
+const frameFor = (id, index, stage = 2) => {
+  const o = observe(index)
+  return moduleFrame(id, o, project(o), stage)
+}
+const frozen = JSON.stringify(snapshots)
+for (let pos = 0; pos <= events.length; pos++) {
+  const o = observe(pos),
+    f = project(o)
+  for (const c of components)
+    for (let stage = 0; stage < 5; stage++) {
+      const m = moduleFrame(c.id, o, f, stage)
+      assert.equal(m.ports.length, c.ports.length)
+      for (const p of m.ports) {
+        if (f.readings.has(p.id)) assert.equal(p.value, f.readings.get(p.id).value)
+        assert.equal(p.mode, scope(f, p.id, stage))
+      }
+      const scene = diagram(m)
+      assert(scene.paths.length && scene.labels.length)
+      assert(!/undefined|NaN/.test(JSON.stringify([scene.labels, scene.paths, scene.note])), c.id)
+    }
+}
+assert.equal(JSON.stringify(snapshots), frozen)
+assert.equal(frameFor('C_EXE_ALU', 0).value('a'), '未用')
+assert.equal(frameFor('C_EXE_ALU', 2).value('a'), hex(0))
+assert.equal(frameFor('C_EXE_FWD_A', 4).value('sel'), '—')
+assert.equal(frameFor('C_EXE_FWD_A', 4).selected, undefined)
+assert.equal(frameFor('C_EXE_B_MUX', 4).selected, 'reg_value')
+assert.equal(frameFor('C_EXE_B_MUX', 5).selected, 'imm_value')
+assert.equal(frameFor('C_IF_NPC_MUX', 8).selected, 'br_target')
+assert.equal(frameFor('C_IF_NPC_MUX', 4).selected, 'pc_plus4')
+assert.equal(frameFor('C_WB_MUX', 5).selected, undefined)
+assert.equal(frameFor('C_WB_MUX', 6).selected, 'load_value')
+assert.equal(diagram(frameFor('C_EXE_ALU', 4)).note, '5 + 3 = 8')
+assert.match(diagram(frameFor('C_ID_REGFILE', 4, 1)).note, /待写入/)
+assert.match(diagram(frameFor('C_ID_REGFILE', 4, 4)).note, /记录已写回/)
+assert.match(diagram(frameFor('C_ID_REGFILE', 0, 4)).note, /待写入/)
+assert.equal(memoryRows(observe(5), false)[0].word, hex(0))
+assert.equal(memoryRows(observe(6), false)[0].word, hex(8))
+assert.equal(memoryRows(observe(6), false)[1].word, '—')
+console.log(
+  'Verified 1650 module frames, port consistency, mux selection, ALU, memory and writeback'
+)
 console.log(
   'Verified 33 components, 300 ports, 174 links, geometry, 18 encodings, 10 words, 9 transitions, both BEQ outcomes and unknown opcode'
 )
