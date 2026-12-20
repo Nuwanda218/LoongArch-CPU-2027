@@ -134,7 +134,7 @@ function move(e: PointerEvent): void {
           </button>
         </div>
       </div>
-      <div class="source">
+      <div class="source" :title="source + ' · 功能级推导'">
         <span
           >{{
             observation.preview
@@ -143,14 +143,10 @@ function move(e: PointerEvent): void {
                 : '指令预览'
               : '记录 ' + recordNumber
           }}
-          · {{ source }} + 语义推导</span
+          · {{ state.real ? 'TEMU' : 'Mock' }}</span
         ><span>{{ frame.status }}</span
         ><span :class="frame.mode">{{
-          frame.mode === 'active'
-            ? '当前阶段参与'
-            : frame.mode === 'used'
-              ? '其他阶段参与'
-              : '未标记有效路径'
+          frame.mode === 'active' ? '当前阶段' : frame.mode === 'used' ? '其他阶段' : '未激活'
         }}</span>
       </div>
       <div v-if="table" class="listing"><PortTable :frame="frame" /></div>

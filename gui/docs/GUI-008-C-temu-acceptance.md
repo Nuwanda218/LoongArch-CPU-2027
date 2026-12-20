@@ -4,21 +4,22 @@
 
 ## 本机运行
 
-在 Windows 的 gui 目录执行 `npm.cmd run dev`。默认仍是 Mock。将工具栏后端切到 TEMU，等待状态栏显示已连接。推荐从 test_mem 开始，F10 三次，选 MEM，点 DM，打开 Memory 并点最近写。此时 PC 指向下一条，图里仍是刚执行的 st.w。F5 连续运行或暂停，Shift+F5 复位。终端可输入 `w $a0`、`info w`、`si`、`d 1`、`info r`、`x 2 0x80400000`。原生 `c` 没有可视化暂停和逐条历史，`q` 断开。
+在 Windows 的 gui 目录执行 `npm.cmd run dev`。切到 TEMU 后，在 [WSL 文件树](GUI-010-wsl-workspace.md) 中选择编译好的程序。复现下方测试时加载 `loongarch_sc/build/test_mem`，等待状态栏显示已连接。F10 三次，选 MEM，点 DM，打开 Memory 并点最近写。此时 PC 指向下一条，图里仍是刚执行的 st.w。F5 连续运行或暂停，Shift+F5 复位。终端可输入 `w $a0`、`info w`、`si`、`d 1`、`info r`、`x 2 0x80400000`。原生 `c` 没有可视化暂停和逐条历史，`q` 断开。
 
-本机已在 WSL 的 TEMU 目录执行 `make -B build/temu`。启动前要求有 Linux build/temu、Python 3 和 stdbuf。源码测试依赖交叉工具链，优先从 TEMU_TOOL_BIN、WSL PATH 或仓库同级 tools/loongarch*/bin 唯一匹配处获取。无需修改登录脚本。可在启动 Electron 的 PowerShell 中临时覆盖以下配置。
+需要 WSL 提供 Linux build/temu、Python 3、stdbuf 和相应的程序产物。可在启动 Electron 的 PowerShell 中临时覆盖以下配置。
 
 ```powershell
 $env:TEMU_DISTRO = 'Ubuntu-20.04'
 $env:TEMU_USER = 'nuwanda'
 $env:TEMU_REPO = '/home/nuwanda/DigitalDesignLab/LoongArch-CPU-2027'
-$env:TEMU_TOOL_BIN = '/home/nuwanda/DigitalDesignLab/tools/loongarch32r-linux-gnusf-2022-05-20/bin'
 npm.cmd run dev
 ```
 
 省略配置时发行版默认 Ubuntu-20.04，用户取 Windows 用户名小写，仓库取对应 Linux 用户主目录下的 DigitalDesignLab/LoongArch-CPU-2027。TEMU_REPO 也可以是有 Linux 可执行文件的 Windows 盘符路径。两端 Git 不自动同步。Output 展示实际源路径和 inst.bin 摘要。
 
-## 真实执行结果
+## GUI-008 原始验收记录
+
+以下结果和截图保留当时的源码编译模式。当前文件树和已编译目标的验收见 [GUI-010](GUI-010-wsl-workspace.md)。
 
 Windows Node 24.15.0 通过 wsl.exe 启动 Ubuntu 20.04.6 的原始 TEMU。每个程序各起两个隔离进程，一个走 Service 和 Observer，另一个通过相同管道直接发 Monitor 命令，单独按列取寄存器和内存值。每步比对 PC、全部 GPR、END、已采样内存，最后比对按序写回。两个进程共享启动方式和 Trace 解析器，另用独立的手动管道样本和指定值断言交叉检查。结果证明接入一致性，不能证明 TEMU 或目标 CPU 实现本身正确。
 

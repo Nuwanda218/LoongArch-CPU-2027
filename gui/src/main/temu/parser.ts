@@ -39,12 +39,15 @@ export function stopped(raw: string): boolean {
   )
 }
 export function assembly(raw: string, pc: number, word: number): string {
-  const row = clean(raw).match(/^ *([\da-f]+): +((?:[\da-f]{2} ){4}) *(.*)$/im)
+  // When TRAP is the first instruction TEMU prints only the four bytes.
+  const row = clean(raw).match(/^ *([\da-f]+): +((?:[\da-f]{2} ){3}[\da-f]{2})(?: +(.*))?$/im)
+  const ended = stopped(raw)
   if (
     !row ||
+    (!ended && !row[3]?.trim()) ||
     parseInt(row[1]!, 16) !== (pc & 0x7fffffff) ||
     parseInt(row[2]!.replaceAll(' ', ''), 16) !== word
   )
     throw Error('si 与取指地址或机器码不符')
-  return stopped(raw) ? 'TEMU TRAP' : row[3]!.trim().replace(/\s+/g, ' ')
+  return ended ? 'TEMU TRAP' : row[3]!.trim().replace(/\s+/g, ' ')
 }

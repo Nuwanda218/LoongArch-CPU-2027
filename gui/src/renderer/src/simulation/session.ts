@@ -27,13 +27,15 @@ export function initialSession() {
     connected: true,
     busy: false,
     running: false,
+    interval: 0,
     ended: false,
     position: 0,
     furthest: 0,
     stage: 0,
     error: '',
     reason: '',
-    program: 'test_mem' as Program,
+    program: '' as Program,
+    selectedTarget: '',
     revision: 0,
     offset: 0,
     gap: false,
@@ -61,32 +63,35 @@ export function simulationSession(state: State, log: (text: string, kind?: strin
   const program = computed<Instruction[]>(() =>
     state.real ? (image.value?.instructions ?? []) : demoProgram
   )
+  const previews = shallowRef<DemoFile[]>([])
   const files = computed<DemoFile[]>(() => {
     if (!state.real) return demoFiles
     const img = image.value
-    if (!img) return []
+    if (!img) return previews.value
     const result: DemoFile[] = [
       {
         id: 'disasm',
-        name: img.name + '.disasm',
+        name: img.listingPath?.split('/').pop() || img.name + '.disasm',
         mark: 'D',
-        path: img.path + ' · SHA256 ' + img.digest,
+        path: img.listingPath || state.program,
         language: 'LoongArch32',
         eventLines: [],
-        lines: img.instructions.map((i) => hex(i.pc) + '  ' + hex(i.word).slice(2) + '  ' + i.asm)
+        lines:
+          img.listing?.split(/\r?\n/) ??
+          img.instructions.map((i) => hex(i.pc) + '  ' + hex(i.word).slice(2) + '  ' + i.asm)
       }
     ]
     if (img.source)
       result.unshift({
         id: 'asm',
-        name: img.name + '.S',
-        path: img.path,
+        name: img.sourcePath!.split('/').pop()!,
+        path: img.sourcePath!,
         mark: 'S',
         language: 'WSL · Assembly',
         lines: img.source.split(/\r?\n/),
         eventLines: []
       })
-    return result
+    return [...result, ...previews.value]
   })
   const snapshot = computed(() =>
     state.real
@@ -107,9 +112,11 @@ export function simulationSession(state: State, log: (text: string, kind?: strin
       : observe(state.position)
   )
   const projection = computed(() => project(observation.value))
+  const pendingTarget = computed(() => state.real && state.selectedTarget !== state.program)
   const canStep = computed(
     () =>
       available.value &&
+      !pendingTarget.value &&
       capabilities.value.step &&
       !state.busy &&
       !state.running &&
@@ -121,8 +128,10 @@ export function simulationSession(state: State, log: (text: string, kind?: strin
       ? '连接异常'
       : !available.value
         ? state.busy
-          ? '连接中'
-          : '已断开'
+          ? '加载中'
+          : state.real && !state.program
+            ? '未加载'
+            : '已断开'
         : historic.value
           ? '历史观察'
           : state.running
@@ -130,7 +139,7 @@ export function simulationSession(state: State, log: (text: string, kind?: strin
             : state.ended
               ? state.real
                 ? '已结束'
-                : '演示完成'
+                : '已结束'
               : state.busy
                 ? '执行中'
                 : state.reason || (state.position ? '已暂停' : '就绪')
@@ -145,6 +154,7 @@ export function simulationSession(state: State, log: (text: string, kind?: strin
     pause()
     live.value = undefined
     image.value = undefined
+    previews.value = []
     records.splice(0)
     writes.splice(0)
     Object.assign(state, {
@@ -190,22 +200,24 @@ export function simulationSession(state: State, log: (text: string, kind?: strin
       await adapter.disconnect()
       state.real = real
       state.program = program
+      state.selectedTarget = program
       adapter = real ? temuAdapter() : new MockAdapter()
       capabilities.value = adapter.capabilities
       unsubscribe = adapter.listen?.((event) => {
         if (event.type === 'exit') fail(event.text)
         else log(event.text, 'error')
       })
+      if (real && !program) return
       const initial = await adapter.connect(program)
       image.value = initial.image
+      if (initial.image?.warning) log(initial.image.warning, 'error')
       live.value = initial
       state.connected = true
       state.openFiles = real ? files.value.map((f) => f.id) : ['c', 'asm', 'disasm']
       state.activeFile = real ? 'disasm' : 'asm'
-      log(initial.output, 'muted')
+
       if (previousImage && image.value && previousImage !== image.value.digest)
         log('WSL 镜像已更改，已按新的镜像重新装载。', 'error')
-      if (image.value) log(image.value.path + ' · inst SHA256 ' + image.value.digest)
     })
   }
   function apply(u: Update, terminal = false): void {
@@ -221,7 +233,7 @@ export function simulationSession(state: State, log: (text: string, kind?: strin
       state.stage = state.position = state.furthest = state.offset = 0
       state.gap = true
       state.selectedNode = ''
-      log('原生批量执行未逐条采样，已开始新的观察区间。', 'muted')
+      log('批量执行 · 历史分段', 'muted')
     }
     if (state.real) {
       writes.push(...u.trace)
@@ -277,12 +289,17 @@ export function simulationSession(state: State, log: (text: string, kind?: strin
     async function tick(): Promise<void> {
       if (!state.running) return
       await advance(1)
-      if (state.running) timer = setTimeout(tick, state.real ? 110 : 650)
+      if (state.running) timer = setTimeout(tick, state.interval || (state.real ? 110 : 650))
     }
-    timer = setTimeout(tick, state.real ? 0 : 650)
+    timer = setTimeout(tick, state.real ? 0 : state.interval || 650)
   }
   function reset(): void {
-    if (!state.busy && capabilities.value.reset) void connect(state.real)
+    if (
+      !state.busy &&
+      capabilities.value.reset &&
+      (!state.real || (state.program && state.selectedTarget === state.program))
+    )
+      void connect(state.real)
   }
   function seek(position: number): void {
     if (state.busy) return
@@ -295,8 +312,8 @@ export function simulationSession(state: State, log: (text: string, kind?: strin
     state.stage = 0
   }
   function terminal(text: string): void {
-    if (!available.value || state.running || state.busy || historic.value) {
-      log('请先连接、暂停并返回实时位置。', 'error')
+    if (!available.value || pendingTarget.value || state.running || state.busy || historic.value) {
+      log('当前状态不可执行', 'error')
       return
     }
     log('(temu) ' + text, 'command')
@@ -304,7 +321,7 @@ export function simulationSession(state: State, log: (text: string, kind?: strin
       void guard(async () => {
         await adapter.disconnect()
         clear()
-        log('TEMU 已退出。')
+        log('TEMU 已断开')
       })
       return
     }
@@ -337,10 +354,12 @@ export function simulationSession(state: State, log: (text: string, kind?: strin
   return {
     capabilities,
     canStep,
+    pendingTarget,
     live,
     image,
     program,
     files,
+    previews,
     records,
     writes,
     record,

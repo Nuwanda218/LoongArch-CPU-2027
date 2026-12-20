@@ -15,7 +15,7 @@ function jump(value: string): void {
     address > 0xffffffff ||
     (address & 0x7fffffff) >= 0x8000000
   ) {
-    error.value = '地址超出 128 MiB 范围'
+    error.value = '地址无效'
     return
   }
   error.value = ''
@@ -63,7 +63,7 @@ function hit(i: number): boolean {
     >
       {{ historic ? '历史' : '最近' }}{{ access.write ? '写' : '读' }} {{ hex(access.address) }}
     </button>
-    <span v-if="historic">历史只标记地址，表中为当前值</span><span v-if="error">{{ error }}</span>
+    <span v-if="historic">历史地址 · 实时值</span><span v-if="error">{{ error }}</span>
   </form>
   <table class="data-table" data-testid="memory-table">
     <thead>

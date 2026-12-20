@@ -83,9 +83,9 @@ function reading(id: string): string {
       <p v-if="system[state.selectedNode]">{{ system[state.selectedNode] }}</p>
       <template v-if="part">
         <p>
-          <code>{{ part.id }}</code> · {{ statusText[part.implementation] }}
+          <code :title="part.description">{{ part.id }}</code> ·
+          {{ statusText[part.implementation] }}
         </p>
-        <p>{{ part.description }}</p>
       </template>
       <template v-for="port in sorted(ports)" :key="port.id">
         <button
@@ -101,7 +101,7 @@ function reading(id: string): string {
           >
           <span>{{ reading(port.id) }}</span>
         </button>
-        <p v-if="!part && ports.length === 1">{{ port.id }} · {{ port.meaning }}</p>
+        <p v-if="!part && ports.length === 1" :title="port.meaning">{{ port.id }}</p>
       </template>
       <template v-for="link in sorted(links)" :key="link.id">
         <button

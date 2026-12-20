@@ -16,7 +16,7 @@ export function alu(s: Scene): void {
   s.text(337, 148, enabled ? operationLabel(o) : '—', enabled ? 'data' : 'muted', 20)
   s.wire('M390 148H422', s.path('result'), false)
   s.text(337, 101, 'ALU', 'normal', 16)
-  s.note = enabled ? aluExpression(o) : '本条指令不使用 ALU 结果'
+  s.note = enabled ? aluExpression(o) : 'ALU 未用'
 }
 
 export function mux(s: Scene): void {
@@ -45,8 +45,8 @@ export function mux(s: Scene): void {
       '   ' +
       output.value
     : mode === 'idle'
-      ? '本条指令不使用该选择器'
-      : '选择信号未知 · 无法从指令记录确定前递来源'
+      ? 'MUX 未用'
+      : '前递选择未知'
 }
 
 export function registers(s: Scene): void {
@@ -122,10 +122,7 @@ export function pcLogic(s: Scene): void {
     s.output('pc', 150)
     s.text(320, 252, 'clk  ' + value('clk') + '    rst_n  ' + value('rst_n'), 'muted')
     s.note =
-      '组合候选 ' +
-      value('next_pc') +
-      '   ·   架构快照 PC ' +
-      hex(o.preview ? o.before.pc : o.after.pc)
+      'Next PC  ' + value('next_pc') + '   ·   PC  ' + hex(o.preview ? o.before.pc : o.after.pc)
     return
   }
   const branch = id === 'C_ID_BR_ADD'
@@ -152,6 +149,6 @@ export function pcLogic(s: Scene): void {
         ((o.branch.target - o.event.pc) | 0) +
         ' = ' +
         hex(o.branch.target)
-      : '本条指令无分支目标'
+      : '无分支目标'
     : 'PC + 4 = ' + value('pc_plus4')
 }

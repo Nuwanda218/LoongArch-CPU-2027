@@ -5,8 +5,8 @@ const { state, layout, selectActivity } = useWorkbench()
 const activities: { id: Activity; label: string }[] = [
   { id: 'files', label: '文件资源管理器' },
   { id: 'debug', label: '运行与调试' },
-  { id: 'cpu', label: 'CPU 参考模型' },
-  { id: 'memory', label: '示例内存' },
+  { id: 'cpu', label: 'CPU 模块' },
+  { id: 'memory', label: '内存' },
   { id: 'history', label: '执行历史' }
 ]
 </script>
@@ -15,6 +15,7 @@ const activities: { id: Activity; label: string }[] = [
     <vscode-button
       v-for="item in activities"
       :key="item.id"
+      :data-testid="'activity-' + item.id"
       secondary
       icon-only
       :title="item.label"

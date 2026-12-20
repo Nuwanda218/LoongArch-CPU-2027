@@ -25,7 +25,7 @@ export function pipeline(s: Scene): void {
     s.wire('M431 ' + y + 'H486', s.path(q.name, q.width < 5))
     s.text(600, y, q.value, q.origin === '未知' ? 'muted' : 'value', 14, 'end', q.hint, q.id)
   })
-  s.note = '同一指令的逻辑字段 · 时钟、有效位与冲刷状态未采集'
+  s.note = 'clk / valid / flush  —'
 }
 
 export function controls(s: Scene): void {
@@ -47,7 +47,7 @@ export function controls(s: Scene): void {
     s.text(x, y, p.name, p.mode === 'idle' ? 'muted' : 'normal', 13, 'start', p.hint, p.id)
     s.text(x + 151, y, p.value, p.origin === '未知' ? 'muted' : 'control', 14, 'end', p.hint, p.id)
   })
-  s.note = '目标控制表 · X 项无指定值，valid 未采集'
+  s.note = 'X · 无关项'
 }
 
 export function comparator(s: Scene): void {
@@ -67,7 +67,7 @@ export function comparator(s: Scene): void {
   s.text(320, 251, 'is_branch   ' + value('is_branch'), 'control')
   s.note = o.branch
     ? o.operation + '   ·   ' + (o.branch.taken ? '跳转' : '顺序执行') + '   →   ' + hex(o.after.pc)
-    : '本条指令不进行分支比较'
+    : '无分支比较'
 }
 
 export function priority(s: Scene): void {
@@ -124,7 +124,7 @@ export function priority(s: Scene): void {
     ? ['pc_write_en', 'ifid_write_en', 'ifid_flush', 'idexe_flush']
         .map((name) => name + ' ' + value(name))
         .join('   ')
-    : 'A 需排除 PC 来源 · 缺少相邻指令与流水线时序'
+    : '前递时序未知'
 }
 
 export function gate(s: Scene): void {
@@ -135,7 +135,7 @@ export function gate(s: Scene): void {
   s.text(310, 146, 'AND', 'normal', 21)
   s.text(270, 199, '≠ 0', 'control')
   s.output('rf_we', 146, 414, true)
-  s.note = 'wreg ∧ valid ∧ (wa ≠ 0)   ·   rf_we 表示指令写回许可'
+  s.note = 'wreg ∧ valid ∧ (wa ≠ 0)'
 }
 
 // The boundary has no internal logic. Debug is a one-to-one port mapping.
@@ -152,7 +152,7 @@ export function interfaceView(s: Scene): void {
       s.wire('M158 ' + y + 'H434', 'muted')
       s.pin(q.name, 608, y, 'end')
     })
-    s.note = 'WB → Debug   ·   未采集调试引脚'
+    s.note = 'WB → Debug  —'
   } else {
     s.box(230, 45, 180, 184)
     s.text(320, 138, 'SoC', 'normal', 20)
@@ -162,7 +162,7 @@ export function interfaceView(s: Scene): void {
       s.wire('M182 ' + y + 'H230', 'muted')
     })
     outputs.forEach((p, i) => s.output(p.name, 93 + i * 88, 410))
-    s.note = '板级接口 · 未采集引脚电平'
+    s.note = 'I/O  —'
   }
 }
 export function infrastructure(s: Scene): void {
@@ -184,7 +184,5 @@ export function infrastructure(s: Scene): void {
   s.text(320, 163, clock ? '× 10 / 20' : '↓ locked → 0', 'control', 15)
   s.output(clock ? 'clk_out' : 'cpu_rst_n', clock ? 96 : 144, 414, true)
   if (clock) s.output('locked', 190, 414, true)
-  s.note = clock
-    ? '设计频率 100 MHz → 50 MHz · 无电平采样'
-    : 'locked 拉低时异步复位，时钟上升沿释放'
+  s.note = clock ? '100 MHz → 50 MHz · 设计值' : 'locked 拉低时异步复位，时钟上升沿释放'
 }

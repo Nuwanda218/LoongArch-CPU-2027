@@ -52,55 +52,80 @@ function regionSizeKiB(region: SystemMemoryRegion): number {
   return (region.endExclusive - region.start) / 1024
 }
 
-//绘制CPU图
-const systemCPU = {
-  x: 16,
-  y: 125,
-  width: 156,
-  height: 112
-}
-
-//绘制内存图
-const systemMemory = {
-  x: 304,
-  y: 56,
-  width: 240,
-  regionHeight: 132
-}
+const {
+  scale,
+  viewportSize,
+  dragging,
+  magnification,
+  fit,
+  resetView,
+  zoomBy,
+  down,
+  move,
+  up,
+  click
+} = useViewport()
+const compactSystem = computed(() => {
+  const { width, height } = viewportSize.value
+  return width < 510 && height > width * 0.8
+})
+// On short, narrow canvases keep the accessed word legible before adding its neighbours.
+const rowCount = computed(() => (compactSystem.value && viewportSize.value.height < 342 ? 1 : 3))
+const firstRowY = 47
+const rowGap = 24
+const regionHeight = computed(() => 64 + rowCount.value * rowGap)
+const systemCPU = computed(() =>
+  compactSystem.value
+    ? { x: 44, y: 12, width: 300, height: 60 }
+    : { x: 12, y: 124, width: 128, height: 108 }
+)
+const systemMemory = computed(() =>
+  compactSystem.value ? { x: 44, y: 122, width: 300 } : { x: 248, y: 52, width: 300 }
+)
+const systemViewBox = computed(() =>
+  compactSystem.value
+    ? `0 0 356 ${systemMemory.value.y + 2 * regionHeight.value + 28}`
+    : '0 0 560 352'
+)
 
 //根据内存区域信息，计算绘制所需的数据
-const systemBlocks = systemRegions.map((region, index) => {
+const systemBlocks = systemRegions.map((region) => {
   //内存区域的节点
   return {
     ...region,
-    offsetY: index * systemMemory.regionHeight,
     sizeKiB: regionSizeKiB(region)
   }
 })
 
-// Keep the observed instruction in a three-word window of the loaded image.
-const textStart = computed(() =>
-  Math.max(0, Math.min(observation.value.event.index - 1, program.value.length - 3))
-)
+const textStart = computed(() => {
+  const index = observation.value.event.index
+  return Math.max(
+    0,
+    Math.min(index - Math.floor(rowCount.value / 2), program.value.length - rowCount.value)
+  )
+})
 const mappedAddress = computed(
   () => observation.value.access?.address ?? observation.value.event.pc
 )
-const firstRowY = 48
-const rowGap = 22
 const systemLinks = computed(() => {
   const { event, access } = observation.value
-  const start = systemCPU.x + systemCPU.width
-  const end = systemMemory.x
-  const bend = start + 22
-  const fetchY = systemMemory.y + firstRowY + (event.index - textStart.value) * rowGap - 4
-  const dataY = systemMemory.y + systemMemory.regionHeight + firstRowY - 4
+  const cpu = systemCPU.value
+  const memory = systemMemory.value
+  const start = compactSystem.value ? cpu.x : cpu.x + cpu.width
+  const end = memory.x
+  const fetchBend = compactSystem.value ? 28 : start + 16
+  const dataBend = compactSystem.value ? 12 : start + 16
+  const fetchPort = cpu.y + (compactSystem.value ? 42 : 30)
+  const dataPort = cpu.y + (compactSystem.value ? 18 : 82)
+  const fetchY = memory.y + firstRowY + (event.index - textStart.value) * rowGap
+  const dataY = memory.y + regionHeight.value + firstRowY
   const store = access?.write
   return [
     {
       label: 'Fetch · 4 B',
       active: true,
       y: fetchY,
-      path: `M ${start} ${systemCPU.y + 32} H ${bend} V ${fetchY} H ${end}`
+      path: `M ${start} ${fetchPort} H ${fetchBend} V ${fetchY} H ${end}`
     },
     {
       label: access ? (store ? 'Store' : 'Load') + ' · ' + access.size + ' B' : 'Load / Store',
@@ -108,8 +133,8 @@ const systemLinks = computed(() => {
       y: dataY,
       path:
         access && !store
-          ? `M ${end} ${dataY} H ${bend} V ${systemCPU.y + 86} H ${start}`
-          : `M ${start} ${systemCPU.y + 86} H ${bend} V ${dataY} H ${end}`
+          ? `M ${end} ${dataY} H ${dataBend} V ${dataPort} H ${start}`
+          : `M ${start} ${dataPort} H ${dataBend} V ${dataY} H ${end}`
     }
   ]
 })
@@ -117,13 +142,18 @@ const systemRows = computed(() => {
   const { event, access } = observation.value
   const dataBase = state.real && access ? (access.address & ~3) >>> 0 : DATA
   return {
-    TEXT: program.value.slice(textStart.value, textStart.value + 3).map((item) => ({
-      address: item.pc,
-      value: item.asm.replace(/, /g, ',').replace(/ +/g, ' '),
-      active: item.pc === event.pc
-    })),
-    DATA: [0, 4, 8].map((offset) => ({
+    TEXT: program.value.slice(textStart.value, textStart.value + rowCount.value).map((item) => {
+      const [mnemonic, ...operands] = item.asm.trim().split(/\s+/)
+      return {
+        address: item.pc,
+        mnemonic,
+        value: operands.join(' '),
+        active: item.pc === event.pc
+      }
+    }),
+    DATA: [0, 4, 8].slice(0, rowCount.value).map((offset) => ({
       address: dataBase + offset,
+      mnemonic: '',
       value: offset === 0 ? hex(snapshot.value.memory) : '—',
       active: state.real ? !!access && offset === 0 : access?.address === DATA + offset
     }))
@@ -131,8 +161,6 @@ const systemRows = computed(() => {
 })
 const mappedKiB = systemBlocks.reduce((sum, block) => sum + block.sizeKiB, 0)
 
-const { scale, dragging, magnification, fit, resetView, zoomBy, down, move, up, click } =
-  useViewport()
 const keySignal = computed(() => {
   const o = observation.value
   const val = (n?: number): string => (n === undefined ? '—' : hex(n))
@@ -159,15 +187,15 @@ const keySignal = computed(() => {
 })
 </script>
 <template>
-  <section class="cpu-canvas" data-testid="cpu-canvas" aria-label="CPU 参考逻辑模型">
+  <section class="cpu-canvas" data-testid="cpu-canvas" aria-label="CPU 视图">
     <!--根元素 整个组件渲染后成为一个元素-->
     <div class="canvas-header">
       <ViewTabs v-model="state.canvasView" :tabs="views" prefix="view" label="CPU 视图" />
       <span
         v-if="state.canvasView === 'datapath'"
         class="model"
-        title="实验四目标结构 · 含 RTL 待实现部件。端口按指令功能投影，淡化仅表示不参与有效结果。"
-        >目标架构 · {{ state.real ? (historic ? '历史' : 'TEMU') : 'Mock' }}</span
+        title="指令级数据通路 · 非周期采样"
+        >{{ historic ? '历史观察' : 'LoongArch32' }}</span
       >
       <IconButton
         data-testid="maximize-cpu"
@@ -203,7 +231,7 @@ const keySignal = computed(() => {
         <svg
           v-else
           class="diagram"
-          viewBox="0 0 560 352"
+          :viewBox="systemViewBox"
           role="group"
           aria-label="可选择的参考 CPU 部件图。按空格或回车检查部件，双击 CPU CORE 进入数据通路。"
         >
@@ -232,7 +260,7 @@ const keySignal = computed(() => {
               :class="{ active: link.active }"
               :marker-end="link.active ? 'url(#wire-arrow)' : undefined"
             />
-            <text :x="systemMemory.x - 8" :y="link.y - 8" text-anchor="end">
+            <text v-if="!compactSystem" :x="systemMemory.x - 10" :y="link.y - 8" text-anchor="end">
               {{ link.label }}
             </text>
           </g>
@@ -258,24 +286,40 @@ const keySignal = computed(() => {
               rx="3"
               class="shape"
             />
-            <text :x="systemCPU.width / 2" y="30" text-anchor="middle" class="cpu-title">
+            <text
+              :x="compactSystem ? 16 : systemCPU.width / 2"
+              :y="compactSystem ? 26 : 29"
+              :text-anchor="compactSystem ? 'start' : 'middle'"
+              class="cpu-title"
+            >
               CPU CORE
             </text>
             <text
-              :x="systemCPU.width / 2"
-              y="50"
-              text-anchor="middle"
+              :x="compactSystem ? 16 : systemCPU.width / 2"
+              :y="compactSystem ? 45 : 49"
+              :text-anchor="compactSystem ? 'start' : 'middle'"
               class="signal-label cpu-caption"
             >
               LoongArch32
             </text>
             <!--分隔线-->
-            <line x1="12" y1="70" :x2="systemCPU.width - 12" y2="70" class="wire" />
+            <path :d="compactSystem ? 'M144 12V48' : 'M12 65H116'" class="divider" />
 
             <!--PC名称-->
-            <text x="12" y="94" class="signal-label cpu-caption">PC</text>
+            <text
+              :x="compactSystem ? 161 : 12"
+              :y="compactSystem ? 34 : 90"
+              class="signal-label cpu-caption"
+            >
+              PC
+            </text>
             <!-- 当前架构 PC 和取指观察地址可不同 -->
-            <text :x="systemCPU.width - 12" y="94" text-anchor="end" class="signal-label">
+            <text
+              :x="systemCPU.width - 12"
+              :y="compactSystem ? 34 : 90"
+              text-anchor="end"
+              class="signal-label"
+            >
               <title>当前架构 PC · 下一条指令地址</title>
               {{ hex(snapshot.pc) }}
             </text>
@@ -288,7 +332,7 @@ const keySignal = computed(() => {
             </text>
             <!--两个内存块的位置-->
             <g
-              v-for="block in systemBlocks"
+              v-for="(block, index) in systemBlocks"
               :key="block.id"
               class="memory-block"
               :class="{
@@ -299,24 +343,18 @@ const keySignal = computed(() => {
               tabindex="0"
               :aria-label="block.label"
               :data-testid="`node-${block.id}`"
-              :transform="`translate(0 ${block.offsetY})`"
+              :transform="`translate(0 ${index * regionHeight})`"
               @click="selectBlock(block.id)"
               @keydown.enter.prevent="selectBlock(block.id)"
               @keydown.space.prevent="selectBlock(block.id)"
             >
-              <rect
-                x="0"
-                :y="0"
-                :width="systemMemory.width"
-                :height="systemMemory.regionHeight"
-                class="shape"
-              />
+              <rect x="0" :y="0" :width="systemMemory.width" :height="regionHeight" class="shape" />
               <!--内存块的标签-->
-              <text x="10" y="22" class="memory-title">
+              <text x="12" y="22" class="memory-title">
                 {{ block.label }}{{ state.real && block.id === 'DATA' ? ' / RAM' : '' }}
               </text>
 
-              <text :x="systemMemory.width - 10" y="22" text-anchor="end" class="memory-caption">
+              <text :x="systemMemory.width - 12" y="22" text-anchor="end" class="memory-caption">
                 {{
                   state.real
                     ? (block.id === 'TEXT' ? program.length * 4 : image?.dataSize) + ' B 装载'
@@ -330,34 +368,64 @@ const keySignal = computed(() => {
                 :class="{ lit: row.active }"
                 :transform="`translate(0 ${firstRowY + i * rowGap})`"
               >
-                <title>{{ hex(row.address) }} · {{ row.value }}</title>
-                <rect
-                  v-if="row.active"
+                <foreignObject
                   x="1"
-                  y="-15"
+                  :y="-rowGap / 2"
                   :width="systemMemory.width - 2"
                   :height="rowGap"
-                />
-                <text x="10">{{ hex(row.address).slice(2) }}</text>
-                <text x="87">{{ row.value }}</text>
+                >
+                  <div
+                    class="word"
+                    :title="
+                      hex(row.address) + ' · ' + [row.mnemonic, row.value].filter(Boolean).join(' ')
+                    "
+                  >
+                    <span class="word-address">{{ hex(row.address).slice(2) }}</span>
+                    <span v-if="row.mnemonic" class="mnemonic">{{ row.mnemonic }}</span>
+                    <span class="word-value" :class="{ unknown: row.value === '—' }">{{
+                      row.value
+                    }}</span>
+                  </div>
+                </foreignObject>
               </g>
-              <text :x="systemMemory.width / 2" y="118" text-anchor="middle" class="memory-caption">
+              <text
+                v-if="compactSystem"
+                x="12"
+                :y="regionHeight - 11"
+                class="memory-caption"
+                :class="{ access: systemLinks[index]?.active }"
+              >
+                {{ systemLinks[index]?.label }}
+              </text>
+              <text
+                :x="systemMemory.width / 2"
+                :y="regionHeight - 15"
+                text-anchor="middle"
+                class="memory-caption"
+              >
                 …
               </text>
               <!--当前区域的起始地址-->
-              <text x="-8" y="0" dy="0.35em" text-anchor="end" class="boundary">
+              <text
+                :x="compactSystem ? 108 : -10"
+                :y="compactSystem ? 18 : 0"
+                dy="0.35em"
+                :text-anchor="compactSystem ? 'start' : 'end'"
+                class="boundary"
+              >
                 {{ hex(block.start) }}
               </text>
               <!--DATA区域的结束地址-->
               <text
                 v-if="block.id === 'DATA'"
-                x="-8"
-                :y="systemMemory.regionHeight"
+                :x="compactSystem ? systemMemory.width : -10"
+                :y="regionHeight + (compactSystem ? 16 : 0)"
                 dy="0.35em"
                 text-anchor="end"
                 class="boundary"
               >
-                {{ hex(state.real ? 0x88000000 : block.endExclusive) }}
+                {{ compactSystem ? '结束边界 ' : ''
+                }}{{ hex(state.real ? 0x88000000 : block.endExclusive) }}
               </text>
             </g>
           </g>
@@ -375,7 +443,9 @@ const keySignal = computed(() => {
         class="mapping"
         :title="`虚拟地址 ${hex(mappedAddress)} → 物理地址 ${hex(mappedAddress & 0x7fffffff)}`"
       >
-        {{ observation.preview ? '预览' : observation.access ? '访存' : '取指' }}
+        <span class="access-kind">{{
+          observation.preview ? '预览' : observation.access ? '访存' : '取指'
+        }}</span>
         <span class="address-kind">虚拟</span> <code>{{ hex(mappedAddress) }}</code> →
         <span class="address-kind">物理</span> <code>{{ hex(mappedAddress & 0x7fffffff) }}</code>
       </span>
@@ -406,22 +476,22 @@ const keySignal = computed(() => {
     <div v-if="state.canvasView === 'datapath'" class="canvas-foot with-details">
       <div
         class="instruction"
-        :title="`${observation.preview ? '首条预览' : '最近提交'} · ${observation.event.asm} · 逻辑执行`"
+        :title="`${observation.preview ? '首条预览' : '最近提交'} · ${observation.event.asm} `"
       >
         <code>{{ hex(observation.event.pc) }}</code>
         <code>{{ observation.event.asm }}</code>
-        <span title="单条指令的逻辑执行阶段，切换不提交指令，不代表 RTL 时钟周期。">{{
-          observation.preview ? '逻辑执行 · 预览' : '逻辑执行'
+        <span title="指令级观察">{{
+          observation.preview ? '取指预览' : '#' + (state.offset + state.position)
         }}</span>
       </div>
-      <div class="stages" role="group" aria-label="逻辑阶段观察，不代表实际时钟周期">
+      <div class="stages" role="group" aria-label="执行阶段">
         <vscode-button
           v-for="(stage, index) in stages"
           :key="stage.name"
           secondary
           :class="{ 'is-active': state.stage === index }"
           :aria-pressed="String(state.stage === index)"
-          :title="`${stage.label}：仅观察，不执行指令。\n${stage.hint}`"
+          :title="`${stage.label} · ${stage.hint}`"
           :data-testid="`stage-${stage.name}`"
           @click="state.stage = index"
           ><span
@@ -459,25 +529,54 @@ const keySignal = computed(() => {
   fill: var(--vscode-descriptionForeground);
   font: 12px var(--vscode-font-family);
 }
-.boundary,
-.memory-row text {
-  font: 12px var(--wb-mono);
+.boundary {
+  font: 11px var(--wb-mono);
   fill: var(--vscode-descriptionForeground);
 }
-.boundary {
-  font-size: 11px;
+.divider {
+  stroke: var(--vscode-panel-border);
+  vector-effect: non-scaling-stroke;
 }
-.memory-row text:last-child {
-  fill: var(--vscode-foreground);
-  font-size: 11.5px;
+.word {
+  display: grid;
+  height: 100%;
+  grid-template-columns: 9ch 9ch minmax(0, 1fr);
+  column-gap: 8px;
+  padding: 0 11px;
+  align-items: center;
+  font: 11.5px/1.25 var(--wb-mono);
+  color: var(--vscode-foreground);
+  white-space: nowrap;
 }
-.memory-row rect {
-  fill: var(--cpu-active-bg);
+.word span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.word-address,
+.word .unknown {
+  color: var(--vscode-descriptionForeground);
+}
+.word-value {
+  grid-column-end: -1;
+}
+.word-address + .word-value {
+  grid-column: 2 / -1;
+}
+.mnemonic {
+  color: var(--cpu-control);
+}
+.memory-row.lit .word {
+  background: var(--cpu-active-bg);
+  box-shadow: inset 2px 0 var(--cpu-data);
+}
+.lit .word-address,
+.lit .mnemonic {
+  color: var(--cpu-data);
 }
 .memory-block.lit > .shape {
   stroke: var(--cpu-data);
 }
-.memory-row.lit text,
+.memory-caption.access,
 .memory-block.lit > .memory-title,
 .system-link.lit text {
   fill: var(--cpu-data);
@@ -562,11 +661,13 @@ const keySignal = computed(() => {
   margin-left: auto;
   white-space: nowrap;
 }
-.mapping {
-  color: var(--cpu-value);
+.access-kind {
+  color: var(--cpu-data);
+  margin-right: 6px;
 }
 @container cpu (width<350px) {
-  .model {
+  .model,
+  .access-kind {
     display: none;
   }
   .zoom-controls {
@@ -575,7 +676,7 @@ const keySignal = computed(() => {
   .canvas-meta {
     padding-inline: 4px;
   }
-  .summary {
+  .mapping {
     font-size: 11px;
   }
 }

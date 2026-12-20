@@ -63,8 +63,8 @@ export function decodeFields(s: Scene): void {
     )
     s.note = o.spec
       ? o.spec.mnemonic.toUpperCase() + '   ·   (inst & mask) = ' + o.spec.encoding.match
-      : '没有可确认的译码结果'
-  } else s.note = 'op1 [31:26]    op2 [25:22]    op3 [21:15]   ·   端口表含重叠切片'
+      : '未知编码'
+  } else s.note = 'op1 [31:26]    op2 [25:22]    op3 [21:15]'
 }
 
 export function immediate(s: Scene): void {
@@ -94,7 +94,7 @@ export function immediate(s: Scene): void {
     s.shape('M226 62L414 104V188L226 230Z')
     s.text(320, 146, 'ImmGen')
     s.output('imm32', 146)
-    s.note = '本条指令不使用立即数生成器'
+    s.note = '立即数未用'
     return
   }
   const mid = x + 9 * width,

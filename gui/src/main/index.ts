@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, screen } from 'electron'
 import { Service } from './temu/service'
 import type { Request } from '../shared/backend'
 import { join } from 'path'
@@ -6,11 +6,11 @@ import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 
 function createWindow(): void {
-  // Create the browser window.
+  const { width, height } = screen.getPrimaryDisplay().workAreaSize
   const mainWindow = new BrowserWindow({
-    //创建一个桌面窗口
-    width: 900,
-    height: 670,
+    width: Math.min(1440, width),
+    height: Math.min(900, height),
+    backgroundColor: '#1f1f1f',
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),

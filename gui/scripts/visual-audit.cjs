@@ -328,8 +328,8 @@ app.whenReady().then(async () => {
       )) {
         const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
         while (walker.nextNode()) {
-          if (walker.currentNode.textContent.includes('demo.'))
-            walker.currentNode.textContent = 'very-long-directory-name-'.repeat(8) + 'demo.S'
+          if (walker.currentNode.textContent.includes('sum_check.'))
+            walker.currentNode.textContent = 'very-long-directory-name-'.repeat(8) + 'sum_check.S'
         }
       }
       const rows = document.querySelector('.inspector-body')

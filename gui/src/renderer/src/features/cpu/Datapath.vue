@@ -323,6 +323,9 @@ const labels = computed(() =>
 .idle {
   opacity: 0.18;
 }
+.node:where(.idle) {
+  opacity: 0.62;
+}
 .full .idle,
 .selected,
 .node:hover,

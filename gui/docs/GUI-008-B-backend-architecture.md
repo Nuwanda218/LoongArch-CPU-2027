@@ -39,9 +39,9 @@ Main  Service.request → Observer → Transport → wsl.exe → launch.py → T
 
 ## 进程、协议与文件
 
-1. Renderer 只能选 program 枚举。Preload 暴露固定方法及事件订阅，无通用 IPC、文件访问或 shell。Main 检查窗口和主 frame，拒绝页面导航，保持 sandbox、contextIsolation 和关闭 nodeIntegration。只允许已知命令和可打印 ASCII 单行，最多 160 字符，禁止伪造提示符，x 和内存地址有范围检查。q 走有序关闭。
+1. 切到 TEMU 时先列出真实目录。Renderer 传递相对于 TEMU 的目标路径，Preload 的 tree 和 read 接口只提供目录和只读预览，不暴露通用 IPC 或 shell。目录读取独立于 Monitor 队列，失败不关闭已加载的程序。Main 检查窗口和主 frame，拒绝页面导航，保持 sandbox、contextIsolation 和关闭 nodeIntegration。只允许已知命令和可打印 ASCII 单行，最多 160 字符，禁止伪造提示符，x 和内存地址有范围检查。q 走有序关闭。
 2. Main 用参数数组启动系统 wsl.exe，配置只取启动环境。固定 Python 监督程序作为构建资源嵌入，Base64 用于完整传递多行 Python。没有 shell 插值、HTTP、套接字或 PTY。仓库、工具链和 WSL 环境必须受信任。Windows 盘符路径通过 wslpath 转换。
-3. [launch.py](../src/main/temu/launch.py) 在独立 TemporaryDirectory 复制选中 .S 内容并调用 gcc、ld、objcopy、objdump。只从相同 ELF 生成两段 bin 和调试映射，核对每个反汇编字。无源码行号不填，trap 宏也不沿用上一行。bin 选项只复制现有文件，能找到 objdump 时反汇编，否则保留 .word。拒绝空、非整字、超过 64 KiB 的指令段和越界数据段。始终覆盖子进程环境中的 TEMU_TRACE_FILE 为临时目录内固定文件名。
+3. [launch.py](../src/main/temu/launch.py) 直接启动仓库中的 `TEMU/build/temu`。选择 ELF 时从节表读取已链接的 .text 和 .data，选择 bin 对时用符号链接引用原始文件。WSL 的 `/dev/shm` 临时目录隔离会话的输入、日志和 Trace。GUI 不调用 make、编译器、链接器或交叉工具链。详见 [WSL 文件树和运行目标](GUI-010-wsl-workspace.md)。
 4. 第一行是监督程序的镜像元数据，之后 TEMU 直接写 stdout。Main UTF-8 流解码后累积到行首且位于末尾的提示符。stderr 独立通知。stdout 中保留普通诊断与程序输出，解析只认相应结构行。收到完整提示符后，Main 以单独控制字节请求监督程序读取已刷新的 Trace 增量，以记录分隔符结束。这些控制字节和元数据不进入 TEMU，Monitor 只收到原生文本。命令队列包住整项事务，避免另一个按钮或 Memory 请求插入其中。
 5. 启动超时 45 秒，单次响应 15 秒，响应上限 400 万字符，单次 Trace 增量上限 1 MiB。失败关闭会话，不自动重试可能已经执行过的指令。正常关闭发送 q，超时关闭 stdin，监督程序在 EOF 后只终止自己持有的子进程，Main 最后仅对本次 wsl.exe 句柄兜底。关闭窗口、重载或渲染进程消失时释放服务。没有全局 kill 或 WSL shutdown。
 

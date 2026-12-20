@@ -37,7 +37,7 @@ export function memory(s: Scene): void {
   if (!rows.length) s.text(320, 147, '—', 'muted')
   s.output(rom ? 'inst_raw' : 'read_data', hit, 458)
   s.note = rom
-    ? '阵列显示指令字 · inst_raw 为 ROM 原始字节序'
+    ? 'inst_raw · ROM 字节序'
     : !a
       ? '无数据访存'
       : (a.write ? '写入' : '读取') +

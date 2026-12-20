@@ -2,14 +2,15 @@
 import { useWorkbench } from './useWorkbench'
 import AppIcon from './AppIcon.vue'
 import IconButton from './IconButton.vue'
-const { layout, resetLayout } = useWorkbench()
+const { state, files, layout, resetLayout } = useWorkbench()
 </script>
 <template>
   <header class="title-bar" data-testid="titlebar">
-    <div class="brand"><AppIcon name="cpu" :size="18" />TEMU GUI</div>
-    <span class="project-name truncate" title="LoongArch32 Interactive CPU Laboratory"
-      >LoongArch-CPU-2027 <span class="muted">— LoongArch32</span></span
-    >
+    <div class="brand"><AppIcon name="cpu" :size="18" />TEMU Studio</div>
+    <span class="project-name truncate">
+      {{ files.find((f) => f.id === state.activeFile)?.name || 'LoongArch32' }}
+      <span class="muted"> — LoongArch-CPU-2027</span>
+    </span>
     <div class="region-actions">
       <IconButton
         data-testid="toggle-explorer"

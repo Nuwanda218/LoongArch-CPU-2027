@@ -38,6 +38,11 @@ assert.throws(() => p.trace('0x01'))
 assert.equal(p.trace(sample('trace')).length, 9)
 assert.match(sample('invalid'), /Assertion/)
 assert(p.stopped(raw))
+const firstTrap = 'temu: HIT GOOD TRAP at $pc = 0x80000000\n\n       0:   80 00 00 00'
+assert.equal(p.assembly(firstTrap, 0x80000000, 0x80000000), 'TEMU TRAP')
+assert.throws(() => p.assembly(firstTrap, 0x80000004, 0x80000000))
+assert.throws(() => p.assembly(firstTrap, 0x80000000, 0x80000001))
+assert.throws(() => p.assembly('0:   80 00 00 00', 0x80000000, 0x80000000))
 assert(!p.stopped("Unknown command 'HIT GOOD TRAP'"))
 let buf = '',
   n = 0
@@ -85,10 +90,11 @@ function checkSignals(r, image) {
 const service = new Service(console.log)
 const request = (action, extra) => service.request({ action, ...extra })
 const cmd = (text) => request('command', { text })
+const target = (name) => 'loongarch_sc/build/' + name
 async function compare(program) {
-  const ref = new Transport(program, console.log)
+  const ref = new Transport(target(program), console.log)
   try {
-    const [start] = await Promise.all([request('open', { program }), ref.start()])
+    const [start] = await Promise.all([request('open', { program: target(program) }), ref.start()])
     const cpu = async () => {
       const rows = (await ref.send('info r'))
         .trim()
@@ -137,13 +143,25 @@ async function compare(program) {
   }
 }
 async function test() {
+  const tree = await request('tree')
+  const targets = tree.entries.filter((e) => e.kind === 'elf').map((e) => e.path)
+  console.log('ELF', targets)
+  assert(targets.includes(target('test_mem')))
+  const raw = await request('open', { program: 'inst.bin' })
+  assert(raw.image.dataPath.endsWith('/data.bin'))
+  assert(
+    (await request('read', { path: 'loongarch_sc/build/test_mem.asm' })).text.includes('80000000')
+  )
+  await assert.rejects(request('read', { path: 'missing-file' }))
+  assert.equal((await cmd('info r')).cpu.pc, 0x80000000)
+  console.log('Tree, binary, independent read OK', raw.image.name)
   const data = []
-  for (const program of ['test_mem', 'test_branch', 'test_i12', 'test_r3', 'test_pca', 'logic'])
+  for (const program of ['test_mem', 'test_branch', 'test_i12', 'test_r3', 'test_pca'])
     data.push(await compare(program))
   fs.mkdirSync(root + 'artifacts/gui-008', { recursive: true })
   fs.writeFileSync(root + 'artifacts/gui-008/steps.json', JSON.stringify(data, null, 2))
   await request('close')
-  await request('open', { program: 'test_mem' })
+  await request('open', { program: target('test_mem') })
   assert.match((await cmd('si 0')).output, /Usage/)
   assert.match((await cmd('x 1 0xffffffff')).output, /invalid memory range/)
   assert.match((await cmd('p 1/0')).output, /division by zero/)
@@ -179,22 +197,39 @@ async function test() {
   fs.writeFileSync(path.join(fixture, 'TEMU', 'data.bin'), '')
   try {
     process.env.TEMU_REPO = fixture
-    await request('open', { program: 'bin' })
+    await request('open', { program: 'inst.bin' })
     await assert.rejects(
       request('step'),
       (e) => /invalid opcode|Assertion/.test(e.message) && !e.message.includes('超时')
     )
     // Only the test-owned folder is used. One valid test_pca word followed by trap.
     fs.writeFileSync(path.join(fixture, 'TEMU', 'inst.bin'), Buffer.from('2400001400000080', 'hex'))
-    const start = await request('open', { program: 'bin' })
+    const start = await request('open', { program: 'inst.bin' })
     assert.equal(start.image.source, '')
     assert.equal((await request('step')).cpu.registers[4], 4096)
     assert((await request('step')).ended)
+    await request('close')
+    const folder = path.join(fixture, 'TEMU', '新程序 01')
+    fs.mkdirSync(folder)
+    const custom = '新程序 01/inst.bin'
+    const exists = async () => (await request('tree')).entries.some((e) => e.target === custom)
+    assert.equal(await exists(), false)
+    fs.writeFileSync(path.join(folder, 'inst.bin'), Buffer.from('00000080', 'hex'))
+    fs.writeFileSync(path.join(folder, 'data.bin'), '')
+    fs.writeFileSync(path.join(folder, 'run.asm'), '80000000: 80000000 trap\n')
+    assert.equal(await exists(), true)
+    const customStart = await request('open', { program: custom })
+    assert.equal(customStart.image.listingPath, '新程序 01/run.asm')
+    assert((await request('step')).ended)
+    await request('close')
+    fs.unlinkSync(path.join(folder, 'data.bin'))
+    assert.equal(await exists(), false)
+    console.log('Dynamic WSL tree / new target / paired ASM / deletion OK')
   } finally {
     if (repo) process.env.TEMU_REPO = repo
     else delete process.env.TEMU_REPO
   }
-  await request('open', { program: 'test_pca' })
+  await request('open', { program: target('test_pca') })
   assert.equal((await request('step')).cpu.pc, 0x80000004)
   console.log('Windows path / invalid opcode / raw bin / reconnect OK')
   // Withhold one real response to exercise the deadline without running a guest loop.

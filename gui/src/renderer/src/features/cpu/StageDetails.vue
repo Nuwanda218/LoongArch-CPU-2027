@@ -20,8 +20,8 @@ const { state, observation: record } = useWorkbench()
       <dd>{{ record.event.asm }}</dd>
     </dl>
 
-    <p v-else-if="state.real && record.preview">尚未执行，当前仅预览取指。</p>
-    <p v-else-if="!record.spec">未知指令 · 仅展示取指记录</p>
+    <p v-else-if="state.real && record.preview">等待执行</p>
+    <p v-else-if="!record.spec">未知指令</p>
     <template v-else-if="state.stage === 1">
       <div class="format">
         格式 <strong>{{ record.format }}</strong> · 32 bit
@@ -40,10 +40,8 @@ const { state, observation: record } = useWorkbench()
           <strong>{{ field.value }}</strong>
         </div>
       </div>
-      <div v-if="record.format === '2RI16'" class="decode-note">
-        rd 为比较源 · 偏移量 = SignExt(offs16) × 4 B
-      </div>
-      <div v-else-if="record.access?.write" class="decode-note">rj 为基址 · rd 为写入数据源</div>
+      <div v-if="record.format === '2RI16'" class="decode-note">Offset = SignExt(offs16) × 4</div>
+      <div v-else-if="record.access?.write" class="decode-note">Base = rj · Data = rd</div>
     </template>
 
     <template v-else-if="state.stage === 2">

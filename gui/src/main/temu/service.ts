@@ -1,13 +1,31 @@
-import { programs, type Request, type BackendEvent, type Update } from '../../shared/backend'
+import type {
+  Request,
+  BackendEvent,
+  Update,
+  WorkspaceTree,
+  FilePreview
+} from '../../shared/backend'
 import { Observer, checkRange } from './observer'
-import { Transport } from './transport'
+import { browse, Transport } from './transport'
+
+function validPath(value: string): boolean {
+  return (
+    typeof value === 'string' &&
+    value.length <= 1024 &&
+    !/[\\:\p{Cc}]/u.test(value) &&
+    value.split('/').every((p) => p && !['.', '..', '.git'].includes(p))
+  )
+}
 
 export function validate(req: Request): void {
   if (!req || typeof req !== 'object') throw Error('无效请求')
   switch (req.action) {
+    case 'tree':
+      return
+    case 'read':
     case 'open':
-      if (programs.includes(req.program)) return
-      break
+      if (validPath(req.action === 'read' ? req.path : req.program)) return
+      throw Error('无效的 TEMU 路径')
     case 'memory':
       return checkRange(req.address, req.count)
     case 'step':
@@ -46,8 +64,12 @@ export class Service {
     this.disposed = true
     return this.close()
   }
-  request(req: Request): Promise<Update | number[] | void> {
+  request(req: Request): Promise<Update | number[] | WorkspaceTree | FilePreview | void> {
     validate(req)
+    if (this.disposed) throw Error('窗口已关闭')
+    // Browsing never affects the monitor command queue or the running process.
+    if (req.action === 'tree') return browse('tree', '.')
+    if (req.action === 'read') return browse('read', req.path)
     const task = this.tail.then(async () => {
       if (this.disposed) throw Error('窗口已关闭')
       try {

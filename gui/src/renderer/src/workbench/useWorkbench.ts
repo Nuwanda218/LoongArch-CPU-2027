@@ -1,4 +1,14 @@
-import { inject, provide, reactive, type InjectionKey } from 'vue'
+import {
+  computed,
+  inject,
+  provide,
+  reactive,
+  shallowRef,
+  ref,
+  onBeforeUnmount,
+  type InjectionKey
+} from 'vue'
+import type { WorkspaceTree } from '../../../shared/backend'
 import { hex } from '../mock/demo'
 import { initialSession, simulationSession } from '../simulation/session'
 export type Panel = 'terminal' | 'memory' | 'timeline' | 'trace' | 'output'
@@ -20,10 +30,7 @@ function createWorkbench() {
     openFiles: ['c', 'asm', 'disasm'],
     activeFile: 'asm',
     editorMode: 'stack' as 'stack' | 'tabs',
-    logs: [
-      { kind: 'muted', text: 'TEMU GUI · 本地前端演示' },
-      { kind: 'info', text: 'MOCK session ready. 输入 help 查看可用命令。' }
-    ]
+    logs: [] as { kind: string; text: string }[]
   })
   const layout = reactive({
     //响应式数据 数据发生变化后，使用它的页面可以跟着更新
@@ -43,6 +50,105 @@ function createWorkbench() {
   }
   const session = simulationSession(state, log)
   const { files, snapshot, pause, step, run, reset } = session
+  const tree = shallowRef<WorkspaceTree>({ root: '', entries: [] })
+  const treeBusy = ref(false)
+  const treeError = ref('')
+  const selectedEntry = ref('')
+  const targets = computed(() =>
+    tree.value.entries.filter((e) => e.kind === 'elf' || e.kind === 'bin')
+  )
+  const targetName = computed(
+    () => session.image.value?.name || state.program.split('/').pop() || '未加载'
+  )
+  let version = 0
+  let previewVersion = 0
+
+  function fileError(error: unknown): string {
+    const msg = String(error).replace(/^Error: Error invoking remote method 'temu': Error: /, '')
+    log(msg, 'error')
+    return msg
+  }
+  async function refreshTree(): Promise<void> {
+    if (!state.real || treeBusy.value) return
+    const current = ++version
+    treeBusy.value = true
+    treeError.value = ''
+    try {
+      const next = await window.temu.tree()
+      if (current !== version) return
+      tree.value = next
+      if (!targets.value.some((t) => t.path === state.selectedTarget))
+        state.selectedTarget = state.program
+      if (!next.entries.some((e) => e.path === selectedEntry.value)) selectedEntry.value = ''
+    } catch (e) {
+      if (current === version) treeError.value = fileError(e)
+    } finally {
+      if (current === version) treeBusy.value = false
+    }
+  }
+  function refreshOnFocus(): void {
+    if (state.real && !state.busy && !state.running) void refreshTree()
+  }
+  window.addEventListener('focus', refreshOnFocus)
+  onBeforeUnmount(() => window.removeEventListener('focus', refreshOnFocus))
+
+  async function switchBackend(real: boolean): Promise<void> {
+    version++
+    previewVersion++
+    treeBusy.value = false
+    treeError.value = ''
+    selectedEntry.value = ''
+    tree.value = { root: '', entries: [] }
+    await session.connect(real, '')
+    if (real) {
+      state.activity = 'files'
+      layout.explorer = true
+      layout.focus = ''
+      await refreshTree()
+    }
+  }
+  async function loadTarget(path: string): Promise<void> {
+    if (!state.real || state.running || state.busy || !path) return
+    previewVersion++
+    selectedEntry.value = path
+    layout.focus = ''
+    await session.connect(true, path)
+    if (state.error) showPanel('output')
+  }
+  async function previewFile(path: string): Promise<void> {
+    if (!state.real || state.busy) return
+    const current = ++previewVersion
+    selectedEntry.value = path
+    const attached = files.value.find((f) => f.path === path && !f.id.startsWith('wsl:'))
+    if (attached && (attached.id === 'asm' || session.image.value?.listingPath === path)) {
+      openFile(attached.id)
+      return
+    }
+    try {
+      const file = await window.temu.read(path)
+      if (current !== previewVersion || !state.real || state.busy) return
+      const id = 'wsl:' + path
+      session.previews.value = [
+        ...session.previews.value.filter((f) => f.id !== id),
+        {
+          id,
+          path,
+          name: path.split('/').pop()!,
+          mark: file.binary ? 'B' : 'F',
+          language: (file.binary ? 'HEX' : 'UTF-8') + (file.truncated ? ' · 部分预览' : ''),
+          lines: file.text.split(/\r?\n/),
+          eventLines: []
+        }
+      ]
+      state.editorMode = 'tabs'
+      openFile(id)
+    } catch (e) {
+      if (current === previewVersion) {
+        fileError(e)
+        showPanel('output')
+      }
+    }
+  }
   function openFile(id: string): void {
     if (!files.value.some((file) => file.id === id)) return
     if (!state.openFiles.includes(id)) state.openFiles.push(id)
@@ -53,6 +159,7 @@ function createWorkbench() {
     const index = state.openFiles.indexOf(id)
     if (index < 0) return
     state.openFiles.splice(index, 1)
+    session.previews.value = session.previews.value.filter((f) => f.id !== id)
     if (state.activeFile === id)
       state.activeFile = state.openFiles[Math.min(index, state.openFiles.length - 1)] ?? ''
   }
@@ -94,15 +201,16 @@ function createWorkbench() {
   function command(raw: string): void {
     const text = raw.trim()
     if (!text) return
+    if (text === 'clear') {
+      state.logs = []
+      return
+    }
     if (state.real) {
       session.terminal(text)
       return
     }
     log(`(mock) ${text}`, 'command')
-    if (text === 'help')
-      log(
-        '本地演示命令：help · si [1–100] · c/run · pause · reset · info r · clear。不会执行系统命令。'
-      )
+    if (text === 'help') log('help   si [1–100]   c/run   pause   reset   info r   clear')
     else if (/^si(?:\s+\d+)?$/.test(text)) {
       const count = Number(text.split(/\s+/)[1] ?? 1)
       if (count < 1 || count > 100) log('单步次数须为 1–100。', 'error')
@@ -119,13 +227,23 @@ function createWorkbench() {
           .map((value, index) => `r${index.toString().padEnd(2)} ${hex(value)}`)
           .join('\n')
       )
-    else if (text === 'clear') state.logs = []
-    else log(`未支持的前端演示命令：${text}。输入 help 查看说明。`, 'error')
+    else log(`未知命令 · ${text}`, 'error')
   }
   return {
     state,
     layout,
     ...session,
+    tree,
+    treeBusy,
+    treeError,
+    targets,
+    selectedEntry,
+    refreshTree,
+    switchBackend,
+    loadTarget,
+    previewFile,
+    targetName,
+
     log,
     openFile,
     closeFile,

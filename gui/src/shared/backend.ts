@@ -1,13 +1,19 @@
-export const programs = [
-  'test_mem',
-  'test_branch',
-  'test_r3',
-  'test_pca',
-  'test_i12',
-  'logic',
-  'bin'
-] as const
-export type Program = (typeof programs)[number]
+// All paths crossing IPC are relative to the configured WSL TEMU directory.
+export type Program = string
+export interface WorkspaceEntry {
+  path: string
+  kind: 'folder' | 'file' | 'elf' | 'bin'
+  target?: string
+}
+export interface WorkspaceTree {
+  root: string
+  entries: WorkspaceEntry[]
+}
+export interface FilePreview {
+  text: string
+  binary: boolean
+  truncated: boolean
+}
 export interface ArchitectureState {
   pc: number
   registers: number[]
@@ -22,10 +28,17 @@ export interface Instruction {
   word: number
   asm: string
   line?: number
+  listingLine?: number
 }
 export interface ProgramImage {
   name: string
   source: string
+  sourcePath?: string
+  listing?: string
+  listingPath?: string
+  dataPath?: string
+  matched?: string
+  warning?: string
   path: string
   instructions: Instruction[]
   dataSize: number
@@ -88,11 +101,15 @@ export interface Update {
 }
 export type BackendEvent = { type: 'stderr' | 'exit'; text: string }
 export type Request =
+  | { action: 'tree' }
+  | { action: 'read'; path: string }
   | { action: 'open'; program: Program }
   | { action: 'step' | 'close' }
   | { action: 'memory'; address: number; count: number }
   | { action: 'command'; text: string }
 export interface Bridge {
+  tree: () => Promise<WorkspaceTree>
+  read: (path: string) => Promise<FilePreview>
   open: (program: Program) => Promise<Update>
   close: () => Promise<void>
   step: () => Promise<Update>

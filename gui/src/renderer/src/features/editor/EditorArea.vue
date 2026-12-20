@@ -6,7 +6,8 @@ import IconButton from '../../workbench/IconButton.vue'
 import ViewTabs from '../../workbench/ViewTabs.vue'
 import AppIcon from '../../workbench/AppIcon.vue'
 import EditorActions from './EditorActions.vue'
-const { state, files, program, record, snapshot, historic, openFile, closeFile } = useWorkbench()
+const { state, files, program, record, snapshot, historic, openFile, closeFile, image, available } =
+  useWorkbench()
 const root = ref<HTMLElement>()
 let observer: ResizeObserver | undefined
 function revealCurrentLine(): void {
@@ -54,10 +55,11 @@ const visible = computed(() =>
 const byPC = computed(() => new Map(program.value.map((row, i) => [row.pc, i])))
 function lineClass(file: DemoFile, index: number): Record<string, boolean> {
   if (state.real) {
+    if (!available.value || file.id.startsWith('wsl:')) return {}
     const line = (pc?: number): number | undefined => {
       const i = pc === undefined ? undefined : byPC.value.get(pc)
       if (i === undefined) return undefined
-      return file.id === 'asm' ? program.value[i]?.line : i + 1
+      return file.id === 'asm' ? program.value[i]?.line : (program.value[i]?.listingLine ?? i + 1)
     }
     return {
       next: (historic.value || !state.ended) && line(snapshot.value.pc) === index + 1,
@@ -91,9 +93,9 @@ function color(token: string, line: string): string {
       <div class="region-title"><span>源码</span><EditorActions /></div>
       <div class="empty-state">
         <AppIcon name="files" :size="28" />
-        <p>从 Explorer 重新打开文件</p>
+
         <vscode-button secondary @click="openFile(state.real ? 'disasm' : 'asm')"
-          >打开 {{ state.real ? '反汇编' : 'demo.S' }}</vscode-button
+          >打开 {{ state.real ? '反汇编' : 'sum_check.S' }}</vscode-button
         >
       </div>
     </template>
@@ -150,7 +152,16 @@ function color(token: string, line: string): string {
           <EditorActions v-if="index === 0" />
         </div>
         <div class="breadcrumbs" :title="file.path + ' · ' + file.language">
-          <span class="truncate">{{ file.path.replace(' / ', '  ›  ') }}</span>
+          <span class="truncate">{{
+            state.real
+              ? file.path.split('/').join('  ›  ') +
+                (file.id.startsWith('wsl:')
+                  ? ' · ' + file.language
+                  : file.id === 'asm'
+                    ? ' · 源码参考'
+                    : '')
+              : file.path.split(' / ')[0]
+          }}</span>
           <AppIcon name="lock" :size="12" title="只读" />
         </div>
         <div
@@ -189,15 +200,15 @@ function color(token: string, line: string): string {
         </div>
       </article>
     </div>
-    <div class="editor-legend">
+    <div v-if="available" class="editor-legend">
       <AppIcon name="arrow-small-right" />下一条<AppIcon name="check" :size="12" />最近提交<span>{{
         state.real
           ? historic
             ? '历史观察'
-            : state.program === 'bin'
-              ? '镜像地址'
-              : 'ELF · DWARF'
-          : '示例映射'
+            : image?.listingPath
+              ? 'ASM · 地址'
+              : '镜像地址'
+          : 'Mock'
       }}</span>
     </div>
   </section>
@@ -317,6 +328,7 @@ function color(token: string, line: string): string {
 }
 .code-line code {
   font: inherit;
+  tab-size: 2;
   white-space: pre;
 }
 .line-number {

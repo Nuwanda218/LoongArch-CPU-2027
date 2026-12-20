@@ -20,7 +20,7 @@ export class MockAdapter implements BackendAdapter {
   position = 0
   async connect(): Promise<Update> {
     this.position = 0
-    return { cpu: snapshots[0]!, trace: [], output: 'MOCK session ready.', ended: false }
+    return { cpu: snapshots[0]!, trace: [], output: '', ended: false }
   }
   async disconnect(): Promise<void> {
     this.position = 0

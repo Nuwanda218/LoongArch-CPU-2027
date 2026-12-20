@@ -1,9 +1,65 @@
-import { spawn } from 'node:child_process'
+import { spawn, execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { userInfo } from 'node:os'
-import type { BackendEvent, Program, ProgramImage } from '../../shared/backend'
+import type {
+  BackendEvent,
+  Program,
+  ProgramImage,
+  WorkspaceTree,
+  FilePreview
+} from '../../shared/backend'
 import { clean, complete, trace } from './parser'
 import launcher from './launch.py?raw'
+
+function wsl(action: 'open' | 'tree' | 'read', path: string): { exe: string; args: string[] } {
+  const env = process.env
+  return {
+    exe: join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'wsl.exe'),
+    args: [
+      '--distribution',
+      env.TEMU_DISTRO || 'Ubuntu-20.04',
+      '--user',
+      env.TEMU_USER || userInfo().username.toLowerCase(),
+      '--cd',
+      '/',
+      '--exec',
+      '/usr/bin/python3',
+      '-B',
+      '-u',
+      '-c',
+      'import base64,sys;exec(base64.b64decode(sys.argv.pop()))',
+      env.TEMU_REPO || '~/DigitalDesignLab/LoongArch-CPU-2027',
+      action,
+      Buffer.from(path).toString('base64'),
+      Buffer.from(launcher).toString('base64')
+    ]
+  }
+}
+
+export function browse(
+  action: 'tree' | 'read',
+  path: string
+): Promise<WorkspaceTree | FilePreview> {
+  const { exe, args } = wsl(action, path)
+  return new Promise((resolve, reject) => {
+    execFile(
+      exe,
+      args,
+      { windowsHide: true, timeout: 30000, maxBuffer: 4000000, encoding: 'utf8' },
+      (err, stdout, stderr) => {
+        if (err) {
+          reject(Error(err.killed ? 'WSL 文件读取超时' : stderr.trim() || 'WSL 文件读取失败'))
+          return
+        }
+        try {
+          resolve(JSON.parse(stdout))
+        } catch {
+          reject(Error('WSL 文件响应格式异常'))
+        }
+      }
+    )
+  })
+}
 
 export class Transport {
   private readonly child
@@ -14,26 +70,8 @@ export class Transport {
   private readonly closed: Promise<void>
   private exited = false
   constructor(program: Program, notify: (e: BackendEvent) => void) {
-    const env = process.env
-    this.child = spawn(
-      join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'wsl.exe'),
-      [
-        '--distribution',
-        env.TEMU_DISTRO || 'Ubuntu-20.04',
-        '--user',
-        env.TEMU_USER || userInfo().username.toLowerCase(),
-        '--exec',
-        '/usr/bin/python3',
-        '-u',
-        '-c',
-        'import base64,sys;exec(base64.b64decode(sys.argv.pop()))',
-        env.TEMU_REPO || '~/DigitalDesignLab/LoongArch-CPU-2027',
-        program,
-        env.TEMU_TOOL_BIN || '-',
-        Buffer.from(launcher).toString('base64')
-      ],
-      { windowsHide: true }
-    )
+    const { exe, args } = wsl('open', program)
+    this.child = spawn(exe, args, { windowsHide: true })
     this.child.stdout.setEncoding('utf8').on('data', (s: string) => {
       this.buffer += s
       if (this.buffer.length > 4_000_000) this.pending?.finish(Error('响应超出上限'))
@@ -71,7 +109,18 @@ export class Transport {
     if (this.pending || this.exited || this.closing) return Promise.reject(Error('TEMU 未就绪'))
     return new Promise((resolve, reject) => {
       const timeout = setTimeout(
-        () => this.pending?.finish(Error('TEMU 等待响应超时 ' + this.errors)),
+        () =>
+          this.pending?.finish(
+            Error(
+              (command
+                ? 'TEMU 等待响应超时'
+                : this.buffer
+                  ? '等待 TEMU 启动提示符超时'
+                  : 'WSL 启动或读取镜像超时') +
+                ' ' +
+                this.errors
+            )
+          ),
         command ? 15000 : 45000
       )
       this.pending = {

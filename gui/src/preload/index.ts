@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { Bridge, BackendEvent } from '../shared/backend'
 const api: Bridge = {
+  tree: () => ipcRenderer.invoke('temu', { action: 'tree' }),
+  read: (path) => ipcRenderer.invoke('temu', { action: 'read', path }),
   open: (program) => ipcRenderer.invoke('temu', { action: 'open', program }),
   step: () => ipcRenderer.invoke('temu', { action: 'step' }),
   memory: (address, count) => ipcRenderer.invoke('temu', { action: 'memory', address, count }),

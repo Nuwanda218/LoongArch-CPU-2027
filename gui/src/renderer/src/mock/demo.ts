@@ -138,12 +138,12 @@ export interface DemoFile {
 export const files: DemoFile[] = [
   {
     id: 'c',
-    name: 'demo.c',
-    path: 'examples / demo.c',
-    language: 'C · 只读示例',
+    name: 'sum_check.c',
+    path: 'src / sum_check.c',
+    language: 'C',
     mark: 'C',
     lines: [
-      '// 仅用于展示多级源码，不是实际编译产物',
+      '// sum_check.c',
       'volatile int *result = (int *)0x80010000;',
       '',
       'int main(void) {',
@@ -159,32 +159,30 @@ export const files: DemoFile[] = [
   },
   {
     id: 'asm',
-    name: 'demo.S',
-    path: 'examples / demo.S',
-    language: 'LoongArch ASM · 示例',
+    name: 'sum_check.S',
+    path: 'src / sum_check.S',
+    language: 'LoongArch ASM',
     mark: 'S',
     lines: [
-      '# 固定的前端演示序列',
+      '# sum_check.S',
       '.section .text',
       '.global _start',
       '_start:',
       ...program.map((event) => `    ${event.asm}`),
-      '',
-      '# 未连接汇编器或 TEMU'
+      ''
     ],
     eventLines: events.map(({ index }) => index + 5)
   },
   {
     id: 'disasm',
-    name: 'demo.disasm',
-    path: 'artifacts / demo.disasm',
-    language: 'Disassembly · 示例',
+    name: 'sum_check.disasm',
+    path: 'artifacts / sum_check.disasm',
+    language: 'Disassembly',
     mark: 'D',
     lines: [
-      '; MOCK · LoongArch32',
+      '; .text · LoongArch32',
       ...program.map((event) => `${hex(event.pc)}  ${hex(event.word)}  ${event.asm}`),
-      '',
-      '; 真实地址映射由未来构建产物提供'
+      ''
     ],
     eventLines: events.map(({ index }) => index + 2)
   },
@@ -192,33 +190,28 @@ export const files: DemoFile[] = [
     id: 'readme',
     name: 'README.md',
     path: 'README.md',
-    language: 'Markdown · 示例',
+    language: 'Markdown',
     mark: 'M',
     lines: [
-      '# TEMU GUI',
+      '# sum_check',
       '',
-      'LoongArch32 Interactive CPU Laboratory',
+      'Mock · LoongArch32',
       '',
-      '这是独立的前端工作台。',
-      'MOCK 表示所有执行结果均来自固定演示数据。',
+      '| Symbol | Address |',
+      '| --- | --- |',
+      '| _start | 0x80000000 |',
+      '| result | 0x80010000 |',
       '',
-      '可用操作：',
-      '- Run / Pause / Step / Reset',
-      '- Explorer 打开或重新打开示例文件',
-      '- 调整分区、切换分屏、最大化画布',
-      '- 选择 CPU 部件、回放逻辑阶段',
-      '- 切换辅助面板或输入 help',
-      '',
-      '尚未接入：真实文件系统、TEMU、RTL、系统终端。'
+      'result = 5 + 3'
     ],
     eventLines: []
   }
 ]
 
 export const stages = [
-  { name: 'IF', label: '取指', hint: '观察 PC 与取指接口。' },
-  { name: 'ID', label: '译码', hint: '观察译码、寄存器读取和控制路径。' },
-  { name: 'EX', label: '执行', hint: '观察 ALU 与操作数通路。' },
-  { name: 'MEM', label: '访存', hint: '观察数据存储接口；并非每条指令都访问内存。' },
-  { name: 'WB', label: '写回', hint: '观察写回选择；回放不会重复提交状态。' }
+  { name: 'IF', label: '取指', hint: 'PC · 指令字' },
+  { name: 'ID', label: '译码', hint: '位域 · 寄存器' },
+  { name: 'EX', label: '执行', hint: 'ALU · 分支' },
+  { name: 'MEM', label: '访存', hint: '地址 · 读写数据' },
+  { name: 'WB', label: '写回', hint: '目标寄存器 · 下一 PC' }
 ]

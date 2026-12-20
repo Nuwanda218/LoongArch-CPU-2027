@@ -9,12 +9,16 @@ export function useViewport() {
   const viewport = useTemplateRef<HTMLElement>('viewport')
   const paper = useTemplateRef<HTMLElement>('paper')
   const scale = ref(1)
+  const viewportSize = ref({ width: 0, height: 0 })
   const dragging = ref(false)
   const observer = new ResizeObserver(([entry]) => {
     if (!entry) return
     const { width: w, height: h } = entry.contentRect
-    const system = state.canvasView === 'system'
-    scale.value = Math.min(w / (system ? 560 : width), h / (system ? 352 : height))
+    // Keep responsive layout independent of the zoomed paper.
+    const bounds = viewport.value?.getBoundingClientRect()
+    if (bounds) viewportSize.value = { width: bounds.width, height: bounds.height }
+    // Only Datapath uses a pixel scale to adjust its level of detail.
+    scale.value = Math.min(w / width, h / height)
   })
   onMounted(() => {
     if (!paper.value) return
@@ -88,5 +92,17 @@ export function useViewport() {
     else if (!(e.target as Element).closest('[role=button],.pin,.net')) state.selectedNode = ''
     moved = false
   }
-  return { scale, dragging, magnification, fit, resetView, zoomBy, down, move, up, click }
+  return {
+    scale,
+    viewportSize,
+    dragging,
+    magnification,
+    fit,
+    resetView,
+    zoomBy,
+    down,
+    move,
+    up,
+    click
+  }
 }
