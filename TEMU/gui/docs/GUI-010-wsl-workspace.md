@@ -3,7 +3,7 @@
 ## 从已有程序开始
 
 1. 在 WSL 中按项目原有流程编译，保留 `TEMU/loongarch_sc/build/<程序名>` 和同名 `.asm`。GUI 不编译、不链接，也不改写仓库文件。
-2. 从 Windows 的 `gui` 目录执行 `npm.cmd run dev`，在工具栏切换到 TEMU。初始页列出发现的程序，等待选择，不自动执行。
+2. 从 Windows 的 `TEMU/gui` 目录执行 `npm.cmd run dev`，在工具栏切换到 TEMU。初始页列出发现的程序，等待选择，不自动执行。
 3. 在左侧树中点击文件名可以只读预览。点击 ELF 旁的三角图标或右键选择“加载到 TEMU”。右键“设置为运行目标”只更新下拉框，仍需点击“加载”。绿色对勾表示已装载的程序。
 4. 用 F10 单步，F5 运行或暂停。Shift+F5 重启模拟器并重新读取当前产物。在 WSL 中完成新一轮编译后，回到窗口或点击目录刷新按钮，再重新加载。刷新目录不会替换正在运行的镜像。
 5. 在 Output 查看实际程序路径、指令摘要和关联文件。没有可执行目标的源文件可以阅读，不能直接运行。
@@ -21,8 +21,8 @@
 
 ## 目录与运行边界
 
-- `TEMU_REPO` 指向包含 TEMU 的仓库根目录，默认在 Ubuntu-20.04 的 `~/DigitalDesignLab/LoongArch-CPU-2027`。发行版和用户名可通过 `TEMU_DISTRO` 和 `TEMU_USER` 配置。
-- 只展示 TEMU 子树，忽略 .git、符号链接、特殊文件和不可打印名称。目录快照上限 10000 项、40 层。文件预览失败不会中断 Monitor。
+- `TEMU_REPO` 指向包含 TEMU 的仓库根目录，默认发现规则见[环境配置](../../../docs/environment.md)。发行版和用户名可通过 `TEMU_DISTRO` 和 `TEMU_USER` 配置。
+- 只展示 TEMU 子树，忽略顶层 gui、.git、符号链接、特殊文件和不可打印名称。目录快照上限 10000 项、40 层。文件预览失败不会中断 Monitor。
 - 只有固定的 `TEMU/build/temu` 会作为模拟器启动。选择 ELF 时在 `/dev/shm` 中生成模拟器所需的两个段文件，原始 bin 对直接链接。日志和 Golden Trace 保留在会话内，正常关闭时清理。请在编译完成后再装载，避免与写入镜像的进程同时操作。
 - [文件读取和段提取](../src/main/temu/launch.py) · [进程与通信](../src/main/temu/transport.ts) · [文件树](../src/renderer/src/workbench/WslTree.vue) · [运行会话](../src/renderer/src/simulation/session.ts)
 

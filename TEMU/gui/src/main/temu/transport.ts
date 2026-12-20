@@ -1,6 +1,6 @@
 import { spawn, execFile } from 'node:child_process'
-import { join } from 'node:path'
-import { userInfo } from 'node:os'
+import { join, posix, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
 import type {
   BackendEvent,
   Program,
@@ -11,26 +11,43 @@ import type {
 import { clean, complete, trace } from './parser'
 import launcher from './launch.py?raw'
 
+// Keep a successful discovery stable across preview, refresh and execution.
+let discovered: string | undefined
+function sharedCheckout(): string {
+  // Source tests run in src/main/temu. Electron loads out/main.
+  const root = resolve(__dirname, __dirname.endsWith('temu') ? '../../../../..' : '../../../..')
+  if (existsSync(join(root, 'TEMU', 'Makefile'))) return root
+  return '~/DigitalDesignLab/LoongArch-CPU-2027'
+}
+
+export function wslOptions(): string[] {
+  const { TEMU_DISTRO, TEMU_USER } = process.env
+  return [
+    ...(TEMU_DISTRO ? ['--distribution', TEMU_DISTRO] : []),
+    ...(TEMU_USER ? ['--user', TEMU_USER] : []),
+    '--cd',
+    '/',
+    '--exec'
+  ]
+}
+
 function wsl(action: 'open' | 'tree' | 'read', path: string): { exe: string; args: string[] } {
   const env = process.env
   return {
     exe: join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'wsl.exe'),
     args: [
-      '--distribution',
-      env.TEMU_DISTRO || 'Ubuntu-20.04',
-      '--user',
-      env.TEMU_USER || userInfo().username.toLowerCase(),
-      '--cd',
-      '/',
-      '--exec',
+      ...wslOptions(),
       '/usr/bin/python3',
+      '-I',
       '-B',
       '-u',
       '-c',
       'import base64,sys;exec(base64.b64decode(sys.argv.pop()))',
-      env.TEMU_REPO || '~/DigitalDesignLab/LoongArch-CPU-2027',
+      env.TEMU_REPO || discovered || sharedCheckout(),
       action,
       Buffer.from(path).toString('base64'),
+      env.TEMU_REPO || discovered ? 'fixed' : 'auto',
+      env.TEMU_USER ? 'fixed' : 'auto',
       Buffer.from(launcher).toString('base64')
     ]
   }
@@ -52,7 +69,9 @@ export function browse(
           return
         }
         try {
-          resolve(JSON.parse(stdout))
+          const result = JSON.parse(stdout)
+          if (action === 'tree' && !process.env.TEMU_REPO) discovered = posix.dirname(result.root)
+          resolve(result)
         } catch {
           reject(Error('WSL 文件响应格式异常'))
         }

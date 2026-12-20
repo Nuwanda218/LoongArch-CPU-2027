@@ -5,3 +5,6 @@ out
 .eslintcache
 *.log*
 artifacts/
+/.vscode/
+*.tsbuildinfo
+.env.local

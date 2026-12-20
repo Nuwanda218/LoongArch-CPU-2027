@@ -140,6 +140,8 @@ class Workspace:
         return path.relative_to(self.root).as_posix()
 
     def file(self, relative):
+        if relative.split("/", 1)[0].casefold() == "gui":
+            raise ValueError("GUI 目录不属于 TEMU 工作区")
         path = self.root
         for part in relative.split("/"):
             if part in ("", ".", "..", ".git") or "\\" in part or ":" in part or not part.isprintable():
@@ -155,7 +157,9 @@ class Workspace:
         entries = {}
         targets = []
         def scan(folder):
-            for item in sorted(folder.iterdir(), key=lambda p: (not p.is_dir(), p.name.lower())):
+            items = (p for p in folder.iterdir()
+                     if folder != self.root or p.name.casefold() != "gui")
+            for item in sorted(items, key=lambda p: (not p.is_dir(), p.name.lower())):
                 if item.name == ".git" or not item.name.isprintable() or item.is_symlink():
                     continue
                 if len(entries) >= 10000 or len(item.parts) - len(self.root.parts) > 40:
@@ -305,13 +309,59 @@ def supervise(child, session):
     return child.wait()
 
 
+def select_user(explicit):
+    # WSL imports often default to root. Prefer the sole interactive account.
+    import pwd
+    if not explicit and os.geteuid() == 0:
+        users = [u for u in pwd.getpwall() if 1000 <= u.pw_uid < 60000
+                 and not u.pw_shell.endswith(("/false", "/nologin"))]
+        if len(users) == 1:
+            user = users[0]
+            os.initgroups(user.pw_name, user.pw_gid)
+            os.setgid(user.pw_gid)
+            os.setuid(user.pw_uid)
+            os.environ.update(HOME=user.pw_dir, USER=user.pw_name, LOGNAME=user.pw_name)
+    return pwd.getpwuid(os.geteuid()).pw_name
+
+
+def check_environment(repo):
+    print("[info] Repository", repo)
+    missing = []
+    root = repo / "TEMU"
+    if not root.is_dir() or root.is_symlink():
+        raise ValueError("[required] Check TEMU_REPO (repository root containing TEMU)")
+    if not (root / "build/temu").is_file() or not os.access(root / "build/temu", os.X_OK):
+        missing.append("Run make -C TEMU build/temu in the repository")
+    else:
+        print("[info] Simulator", root / "build/temu")
+    targets = [e["path"] for e in Workspace(root).tree()["entries"] if e["kind"] in ("bin", "elf")]
+    print("[info] Program candidates (%d)" % len(targets), ", ".join(targets[:12]))
+    if not targets:
+        missing.append("Build a program or provide a compatible ELF32 or paired .bin files")
+    if not os.access("/dev/shm", os.W_OK):
+        missing.append("Allow session files under /dev/shm")
+    for reason in missing:
+        print("[required]", reason)
+    return int(bool(missing))
+
+
 def main():
     import resource
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    root, action, encoded = sys.argv[1:]
+    root, action, encoded, mode, user_mode = sys.argv[1:]
+    user = select_user(user_mode == "fixed")
+    if action == "check":
+        print("[info] Linux user", user)
     if re.match(r"^[a-zA-Z]:[\\/]", root):
         root = sp.check_output(["wslpath", "-u", root], text=True).strip()
-    ws = Workspace(Path(root).expanduser().resolve() / "TEMU")
+    repo = Path(root).expanduser().resolve()
+    if mode == "auto" and not (repo / "TEMU/build/temu").is_file():
+        home = Path.home() / "DigitalDesignLab/LoongArch-CPU-2027"
+        if (home / "TEMU/build/temu").is_file():
+            repo = home
+    if action == "check":
+        return check_environment(repo)
+    ws = Workspace(repo / "TEMU")
     path = base64.b64decode(encoded).decode("utf8")
     if action in ("tree", "read"):
         print(json.dumps(ws.tree() if action == "tree" else ws.read(path)))

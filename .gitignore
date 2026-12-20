@@ -11,3 +11,8 @@ TEMU/golden_trace.txt
 /TEMU/loongarch_sc/convert
 /TEMU/loongarch_sc/inst_rom.coe
 /TEMU/loongarch_sc/data_ram.coe
+
+# Local editor settings and WSL tooling
+/.vscode/
+**/__pycache__/
+*.py[cod]

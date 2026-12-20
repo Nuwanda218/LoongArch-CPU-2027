@@ -2,7 +2,7 @@
 
 ## 快速验收
 
-在 `gui` 目录执行 `npm run dev`。打开 Datapath，按右上角最大化按钮，按 Ctrl+B 和 Ctrl+J 收起资源区和底部面板，方便看清完整的信号名与数值。Esc 退出最大化。常规布局下可同时对照源码和 Inspector。
+在 `TEMU/gui` 目录执行 `npm run dev`。打开 Datapath，按右上角最大化按钮，按 Ctrl+B 和 Ctrl+J 收起资源区和底部面板，方便看清完整的信号名与数值。Esc 退出最大化。常规布局下可同时对照源码和 Inspector。
 
 1. 复位后画布预览第一条 `lu12i.w`。Inspector 的 r12 仍为零。切到 WB 能看到预览结果，按 Step 才提交。
 2. 复位后在内置终端输入 `si 4`，选择 EX。确认 r13 的 5 和 r14 的 3 进入 ALU，结果为 8。悬浮 ALU，再点击输入端口或线查看位宽、方向和来源。
@@ -26,7 +26,7 @@
 
 ## RTL 与目标设计的边界
 
-以 [架构说明](cpu-architecture/architecture.md)、[部件细化](cpu-architecture/部件细化.md)、[实现差异](cpu-architecture/implementation.json) 和 [Mcpu 工程](../../CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/) 交叉核对。目标模型标为 RTL 已有 7 个、部分实现 12 个、目标设计 14 个。这些状态来自组件索引，悬浮或点击可见，不能据此推断 RTL 已通过仿真。
+以 [架构说明](cpu-architecture/architecture.md)、[部件细化](cpu-architecture/部件细化.md)、[实现差异](cpu-architecture/implementation.json) 和 [Mcpu 工程](../../../CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/) 交叉核对。目标模型标为 RTL 已有 7 个、部分实现 12 个、目标设计 14 个。这些状态来自组件索引，悬浮或点击可见，不能据此推断 RTL 已通过仿真。
 
 | 区域 | 图中路径 | 实际源码与处理 |
 | --- | --- | --- |
@@ -69,11 +69,11 @@
 | 镜像中未执行 | addi.w -1 | 保留地址 0x80000020 和译码，未生成虚假的提交记录 |
 | 其他 | 指令表其余编码 | 对全部 18 个标准样例验证匹配、字段拼接及若干路径条件，未对每条执行完整硬件仿真。未知编码降级测试通过 |
 
-[实验指令表](cpu-architecture/instructions.json) 及 [TEMU 分发表](../../TEMU/temu/src/cpu/exec.c) 提供 BEQ、BNE、BGEU。缺少独立的 B、BL、JIRL 指令及相关目标路径，因此跳转场景验证限于条件分支。未增加虚拟跳转模块。
+[实验指令表](cpu-architecture/instructions.json) 及 [TEMU 分发表](../../temu/src/cpu/exec.c) 提供 BEQ、BNE、BGEU。缺少独立的 B、BL、JIRL 指令及相关目标路径，因此跳转场景验证限于条件分支。未增加虚拟跳转模块。
 
 ### 可复现检查
 
-在 `gui` 下运行。开发版检查需先在另一个窗口启动 `npm run dev`，再将 `GUI_DEV_URL` 设为该次开发服务器输出的本地地址。生产版检查时不要设置该变量。
+在 `TEMU/gui` 下运行。开发版检查需先在另一个窗口启动 `npm run dev`，再将 `GUI_DEV_URL` 设为该次开发服务器输出的本地地址。生产版检查时不要设置该变量。
 
 | 命令或检查 | 结果 |
 | --- | --- |
@@ -102,7 +102,7 @@
 
 ## 修改清单与推荐阅读顺序
 
-下表路径以 `gui/src/renderer/src/` 为基准，按从状态到画面的顺序阅读。
+下表路径以 `TEMU/gui/src/renderer/src/` 为基准，按从状态到画面的顺序阅读。
 
 | 顺序 | 文件 | 阅读重点 |
 | --- | --- | --- |
@@ -114,7 +114,7 @@
 | 6 | 新增 [SelectionDetails.vue](../src/renderer/src/features/cpu/SelectionDetails.vue)、[Inspector.vue](../src/renderer/src/features/inspector/Inspector.vue)、[BottomPanel.vue](../src/renderer/src/workbench/BottomPanel.vue) | 选择详情、寄存器及历史差异 |
 | 7 | workbench/TitleBar.vue、Explorer.vue、Workspace.vue 和上层 src/renderer/index.html | 应用命名、操作提示及过时注释清理 |
 
-工程层修改了 `gui/package.json` 和 `gui/tsconfig.web.json`。新增 [datapath-test.cjs](../scripts/datapath-test.cjs)，更新 [workbench-smoke.cjs](../scripts/workbench-smoke.cjs) 和 [visual-audit.cjs](../scripts/visual-audit.cjs)。未修改 Main、Preload、TEMU、CPU、SOC 或架构参考数据，没有提交、推送或暂存。
+工程层修改了 `TEMU/gui/package.json` 和 `TEMU/gui/tsconfig.web.json`。新增 [datapath-test.cjs](../scripts/datapath-test.cjs)，更新 [workbench-smoke.cjs](../scripts/workbench-smoke.cjs) 和 [visual-audit.cjs](../scripts/visual-audit.cjs)。未修改 Main、Preload、TEMU、CPU、SOC 或架构参考数据，没有提交、推送或暂存。
 
 ## 遗留事项
 

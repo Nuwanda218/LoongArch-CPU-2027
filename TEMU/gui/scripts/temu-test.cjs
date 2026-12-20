@@ -22,7 +22,7 @@ require.extensions['.ts'] = (mod, path) => {
   )
 }
 const { Service, validate } = require('../src/main/temu/service.ts')
-const { Transport } = require('../src/main/temu/transport.ts')
+const { Transport, wslOptions } = require('../src/main/temu/transport.ts')
 const p = require('../src/main/temu/parser.ts')
 const sample = (name) =>
   fs.readFileSync(root + 'docs/gui-008/' + name + '.txt', 'utf8').replaceAll('\r', '')
@@ -145,6 +145,8 @@ async function compare(program) {
 async function test() {
   const tree = await request('tree')
   const targets = tree.entries.filter((e) => e.kind === 'elf').map((e) => e.path)
+  console.log('Workspace', tree.root)
+  assert(!tree.entries.some((entry) => entry.path.split('/')[0] === 'gui'))
   console.log('ELF', targets)
   assert(targets.includes(target('test_mem')))
   const raw = await request('open', { program: 'inst.bin' })
@@ -182,15 +184,9 @@ async function test() {
   const binary = path.join(fixture, 'TEMU', 'build', 'temu')
   fs.mkdirSync(path.dirname(binary), { recursive: true })
   const linux = execFileSync(path.join(process.env.SystemRoot, 'System32', 'wsl.exe'), [
-    '--distribution',
-    process.env.TEMU_DISTRO || 'Ubuntu-20.04',
-    '--user',
-    process.env.TEMU_USER || require('node:os').userInfo().username.toLowerCase(),
-    '--exec',
-    '/usr/bin/python3',
-    '-c',
-    'import sys,pathlib;sys.stdout.buffer.write((pathlib.Path(sys.argv[1]).expanduser()/"TEMU/build/temu").read_bytes())',
-    repo || '~/DigitalDesignLab/LoongArch-CPU-2027'
+    ...wslOptions(),
+    '/bin/cat',
+    tree.root + '/build/temu'
   ])
   fs.writeFileSync(binary, linux)
   fs.writeFileSync(path.join(fixture, 'TEMU', 'inst.bin'), Buffer.alloc(4, 255))

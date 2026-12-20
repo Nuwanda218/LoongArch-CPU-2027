@@ -17,7 +17,7 @@
 
 ## 文件和推荐阅读顺序
 
-以下路径以 `gui/` 为根，CPU 目录为 [src/renderer/src/features/cpu](../src/renderer/src/features/cpu)，所有新增渲染代码位于其 [modules](../src/renderer/src/features/cpu/modules) 子目录。
+以下路径以 `TEMU/gui/` 为根，CPU 目录为 [src/renderer/src/features/cpu](../src/renderer/src/features/cpu)，所有新增渲染代码位于其 [modules](../src/renderer/src/features/cpu/modules) 子目录。
 
 1. 从修改的 [Datapath.vue](../src/renderer/src/features/cpu/Datapath.vue) 找到节点的 `@click` 和 `inspect`。这里清除悬停并设置 `opened`。端口和连线仍走原有选择机制。由连线详情跳转到端点部件也打开观察窗口。
 2. 看新增的 [ModuleInspector.vue](../src/renderer/src/features/cpu/modules/ModuleInspector.vue)。窗口只保存位置、大小和图表切换状态。对照 [PortHover.vue](../src/renderer/src/features/cpu/modules/PortHover.vue) 的定时器与定位、[PortTable.vue](../src/renderer/src/features/cpu/modules/PortTable.vue) 的紧凑与完整模式。
@@ -28,7 +28,7 @@
 
 ## 图示覆盖及依据
 
-硬件 ID 与端口参见 [components.json](cpu-architecture/components.json)，拓扑参见 [connections.json](cpu-architecture/connections.json)，编码和控制参见 [instructions.json](cpu-architecture/instructions.json) 及 [架构说明](cpu-architecture/architecture.md)。下表省略统一前缀 `C_`。RTL 相对目录为 [CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new](../../CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new)。
+硬件 ID 与端口参见 [components.json](cpu-architecture/components.json)，拓扑参见 [connections.json](cpu-architecture/connections.json)，编码和控制参见 [instructions.json](cpu-architecture/instructions.json) 及 [架构说明](cpu-architecture/architecture.md)。下表省略统一前缀 `C_`。RTL 相对目录为 [CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new](../../../CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new)。
 
 | 部件 | 数量 | 内部图示和依据 |
 |---|---:|---|
@@ -68,7 +68,7 @@
 
 共享工作区复核也通过了 build、test:datapath、test:ui（62 项，0 个渲染错误）和观察器专项脚本。专项脚本使用独立 Chromium 用户目录，避免与运行中的 Electron 共享缓存。GUI-008 的后端、执行会话和工作区变更不属于本轮验收范围。两批改动涉及同一份 signals.ts，后续提交需按差异块核对。Windows 工作区的该文件使用 CRLF，默认 git diff --check 会报告行尾空白，按 cr-at-eol 检查通过。
 
-在 gui 目录运行前述 npm 脚本。Windows 下后两项可用 `./node_modules/.bin/electron.cmd scripts/module-inspector.cjs` 和 `./node_modules/.bin/electron.cmd scripts/visual-audit.cjs`。观察器脚本将截图及 check.json 写入 artifacts/module-inspector。视觉检查覆盖普通工作区、Datapath 最大化和 1440×900、1024×700、800×500 请求尺寸。极窄窗口和长阵列允许图内滚动。自动文字相交检查不能替代所有缩放比例下的人工判读。
+在 `TEMU/gui` 目录运行前述 npm 脚本。Windows 下后两项可用 `./node_modules/.bin/electron.cmd scripts/module-inspector.cjs` 和 `./node_modules/.bin/electron.cmd scripts/visual-audit.cjs`。观察器脚本将截图及 check.json 写入 artifacts/module-inspector。视觉检查覆盖普通工作区、Datapath 最大化和 1440×900、1024×700、800×500 请求尺寸。极窄窗口和长阵列允许图内滚动。自动文字相交检查不能替代所有缩放比例下的人工判读。
 
 ## 截图与演示核对点
 

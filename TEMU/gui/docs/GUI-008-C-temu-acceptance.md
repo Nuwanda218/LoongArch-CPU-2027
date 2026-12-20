@@ -4,7 +4,7 @@
 
 ## 本机运行
 
-在 Windows 的 gui 目录执行 `npm.cmd run dev`。切到 TEMU 后，在 [WSL 文件树](GUI-010-wsl-workspace.md) 中选择编译好的程序。复现下方测试时加载 `loongarch_sc/build/test_mem`，等待状态栏显示已连接。F10 三次，选 MEM，点 DM，打开 Memory 并点最近写。此时 PC 指向下一条，图里仍是刚执行的 st.w。F5 连续运行或暂停，Shift+F5 复位。终端可输入 `w $a0`、`info w`、`si`、`d 1`、`info r`、`x 2 0x80400000`。原生 `c` 没有可视化暂停和逐条历史，`q` 断开。
+在 Windows 的 `TEMU/gui` 目录执行 `npm.cmd run dev`。切到 TEMU 后，在 [WSL 文件树](GUI-010-wsl-workspace.md) 中选择编译好的程序。复现下方测试时加载 `loongarch_sc/build/test_mem`，等待状态栏显示已连接。F10 三次，选 MEM，点 DM，打开 Memory 并点最近写。此时 PC 指向下一条，图里仍是刚执行的 st.w。F5 连续运行或暂停，Shift+F5 复位。终端可输入 `w $a0`、`info w`、`si`、`d 1`、`info r`、`x 2 0x80400000`。原生 `c` 没有可视化暂停和逐条历史，`q` 断开。
 
 需要 WSL 提供 Linux build/temu、Python 3、stdbuf 和相应的程序产物。可在启动 Electron 的 PowerShell 中临时覆盖以下配置。
 
@@ -15,7 +15,7 @@ $env:TEMU_REPO = '/home/nuwanda/DigitalDesignLab/LoongArch-CPU-2027'
 npm.cmd run dev
 ```
 
-省略配置时发行版默认 Ubuntu-20.04，用户取 Windows 用户名小写，仓库取对应 Linux 用户主目录下的 DigitalDesignLab/LoongArch-CPU-2027。TEMU_REPO 也可以是有 Linux 可执行文件的 Windows 盘符路径。两端 Git 不自动同步。Output 展示实际源路径和 inst.bin 摘要。
+上面是历史测试环境。默认发现规则见[环境配置](../../../docs/environment.md)。TEMU_REPO 也可以是有 Linux 可执行文件的 Windows 盘符路径。两端 Git 不自动同步。Output 展示实际源路径和 inst.bin 摘要。
 
 ## GUI-008 原始验收记录
 
@@ -67,7 +67,7 @@ Timeline 选中旧记录后可回放分支比较和下一 PC，状态栏仍保�
 2. [session.ts](../src/renderer/src/simulation/session.ts#L261) 从 step 进入 advance 和 guard，确认一次只发布一条完整的结果。[BackendAdapter](../src/shared/backend.ts#L105) 描述可调用的方法，[temuAdapter](../src/renderer/src/simulation/adapters.ts#L59) 绑定窗口接口。
 3. [preload](../src/preload/index.ts#L5) 发送 step 请求。[Main](../src/main/index.ts#L40) 检查发送者，[Service.request](../src/main/temu/service.ts#L49) 将整项工作放进队列。
 4. [Observer.step](../src/main/temu/observer.ts#L41) 依次读 info r、x 取指，识别 st.w 并采样目标字，发 si 1，再采集寄存器、目标字和 Trace。跟进 [Transport.send](../src/main/temu/transport.ts) 看如何收集无换行提示符，再看 [launch.py](../src/main/temu/launch.py) 如何转交原始输入。
-5. WSL 内部从 [cmd_si](../../TEMU/temu/src/monitor/ui.c#L44) 到 [cpu_exec](../../TEMU/temu/src/monitor/cpu-exec.c#L29)、[exec](../../TEMU/temu/src/cpu/exec.c#L141)、[st_w](../../TEMU/temu/src/cpu/i12-type.c#L75)。本条改变内存，不写寄存器。对照 [trace.c](../../TEMU/temu/src/monitor/trace.c) 理解为什么没有新增写回。
+5. WSL 内部从 [cmd_si](../../temu/src/monitor/ui.c#L44) 到 [cpu_exec](../../temu/src/monitor/cpu-exec.c#L29)、[exec](../../temu/src/cpu/exec.c#L141)、[st_w](../../temu/src/cpu/i12-type.c#L75)。本条改变内存，不写寄存器。对照 [trace.c](../../temu/src/monitor/trace.c) 理解为什么没有新增写回。
 6. 返回 [parser.ts](../src/main/temu/parser.ts)，看 assembly 如何用清最高位后的地址核对机器码。Observer 组装 InstructionRecord。[session.apply](../src/renderer/src/simulation/session.ts#L211) 发布，历史游标定位到这条记录。
 7. [describeRecord](../src/renderer/src/mock/observation.ts#L213) 提取位域、操作数和访存信息，[signals.ts](../src/renderer/src/features/cpu/signals.ts#L28) 的 project 与 signalSnapshot 生成阶段路径和端口来源。[Datapath](../src/renderer/src/features/cpu/Datapath.vue) 消费路径，[moduleFrame](../src/renderer/src/features/cpu/modules/model.ts#L62) 和 [ModuleInspector](../src/renderer/src/features/cpu/modules/ModuleInspector.vue) 负责模块图和端口表。切换 EX、MEM 时观察 stage，确认 position 和实时 PC 不动。
 
@@ -75,7 +75,7 @@ Timeline 选中旧记录后可回放分支比较和下一 PC，状态栏仍保�
 
 - 新增 src/shared/backend.ts、src/main/temu/{transport,parser,observer,service}.ts、raw.d.ts、launch.py 和 src/renderer/src/simulation/{adapters,session}.ts。修改 Main、Preload 和类型声明。
 - 页面接入涉及 workbench/{useWorkbench,DebugToolbar,StatusBar,Workspace,Explorer,BottomPanel}，新增 LiveMemory.vue，修改 EditorArea、Inspector、CpuCanvas、SelectionDetails、StageDetails、signals、mock/{demo,observation}。在同期模块工作基础上接入 modules/{model,ModuleInspector,PortTable}。Datapath 和原有测试脚本也有同期修改，未将这些全部归作本轮新增。未跟踪的 modules 目录为当前构建依赖，后续分批提交请保留整组。
-- package.json 增加两个脚本，测试位于 scripts/temu-test.cjs 与 scripts/temu-ui.cjs。无需添加 npm 依赖。下列命令均从 gui 运行。
+- package.json 增加两个脚本，测试位于 scripts/temu-test.cjs 与 scripts/temu-ui.cjs。无需添加 npm 依赖。下列命令均从 `TEMU/gui` 运行。
 
 ```powershell
 npm.cmd run build

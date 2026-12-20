@@ -48,6 +48,18 @@ class WorkspaceTest(unittest.TestCase):
         (self.temu / "data.bin").write_bytes(b"")
         self.ws = launch.Workspace(self.temu)
 
+    def test_gui_is_outside_workspace(self):
+        for name in ("gui/node_modules", "gui/artifacts", "gui/dist", "gui/out"):
+            folder = self.temu / name
+            folder.mkdir(parents=True)
+            (folder / "demo").write_bytes(elf(self.code))
+            with self.assertRaises(ValueError):
+                self.ws.read(name + "/demo")
+            with self.assertRaises(ValueError):
+                self.ws.prepare(name + "/demo", self.out)
+        self.assertFalse(any(e["path"].split("/")[0] == "gui"
+                             for e in self.ws.tree()["entries"]))
+
     def test_discover_and_refresh(self):
         entries = {e["path"]: e for e in self.ws.tree()["entries"]}
         target = "loongarch_sc/build/my test"
