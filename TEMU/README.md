@@ -1,3 +1,11 @@
+# TEMU 与 TEMU Studio
+
+[gui/](gui/README.md) 是 Windows 图形调试器，与命令行共用同一个 Linux 模拟器。GUI 只读取编译产物。使用图形界面时，在 WSL 仓库根目录执行 `make -C TEMU build/temu`，再准备目标 ELF 或成对的 bin 文件。无需提前运行 `make run`。
+
+[图形界面快速开始](../docs/quick-start.md) · [选择与刷新程序](../docs/user-guide.md) · [环境检查](../docs/environment.md)
+
+以下为命令行流程。GUI 的 Trace 存放在独立会话中，直接在 Golden Trace 面板查看。
+
 # 1. TEMU工程目录介绍
 
 · 目录结构：
@@ -42,4 +50,4 @@
 python3 TEMU/tests/test_golden_trace.py --json /tmp/golden-trace.json
 ```
 
-专项测试逐条核对五组汇编的 PC、寄存器号和写回值；另验证循环重复 PC、or、写 r0 排除、相同值写回、单步和监视点恢复、退出刷新、运行截断及指定路径。GUI 尚未实现，阶段检查点见项目根目录 README。
+专项测试逐条核对五组汇编的 PC、寄存器号和写回值；另验证循环重复 PC、or、写 r0 排除、相同值写回、单步和监视点恢复、退出刷新、运行截断及指定路径。阶段检查点见[项目根目录 README](../README.md)。

@@ -2,6 +2,29 @@
 
 本仓库是数字设计与计算机体系结构课程实验三、实验四的小组开发和提交仓库。当前已集成 TEMU 的 PR1 与 PR2，后续剩余工作直接在本仓库协作。
 
+## TEMU Studio
+
+在 Windows 上浏览 WSL 里的真实 TEMU 文件，选择已编译程序，单步检查寄存器、内存、数据通路与 Golden Trace。模拟器和课程程序在 WSL 中编译，桌面应用位于 [TEMU/gui](TEMU/gui/README.md)。
+
+[快速开始](docs/quick-start.md) · [环境配置](docs/environment.md) · [使用手册](docs/user-guide.md) · [架构](docs/architecture.md) · [开发与测试](docs/development.md) · [故障排查](docs/troubleshooting.md)
+
+Windows 安装 Node.js 24 和 npm 后，在仓库根目录用 PowerShell 执行。首次启动使用 Mock，可先体验界面。
+
+```powershell
+.\scripts\start-gui.ps1 -Install
+```
+
+后续直接执行 `.\scripts\start-gui.ps1`。连接真实 TEMU 前先按[快速开始](docs/quick-start.md)准备目标，在仓库根目录执行 `.\scripts\check-env.ps1` 核对实际工作区。
+
+![TEMU Studio 单步调试工作台](docs/images/workbench.png)
+
+| 目录 | 用途 |
+| --- | --- |
+| [TEMU](TEMU/README.md) | 指令集仿真器、课程程序和调试界面 |
+| [CPU](CPU) 与 [SOC](SOC) | 处理器核心与 SoC 硬件工程 |
+| [docs](docs/README.md) | 环境、使用与开发指南 |
+| [scripts](scripts) | 环境检查与桌面启动脚本 |
+
 ## 唯一协作入口
 
 **请在 Gitee 作业仓库提交 PR，目标分支为 `main`。**
@@ -20,7 +43,7 @@
 - 该版本验证结果：联合回归 167 项、组件 ASan/UBSan 156 项、现有汇编测试 5 组通过。
 - Golden Trace：每次运行在 `TEMU/golden_trace.txt` 输出 `pc rd value`；分支、Store、trap 和写 `$r0` 不记录。专项测试 `TEMU/tests/test_golden_trace.py` 已通过五组汇编逐条完整写回核对，以及六项边界与生命周期场景。
 
-本次协作切换提交更新仓库说明并合入上述原始历史，不增加或改写 TEMU 实现代码。
+当时的协作切换提交更新仓库说明并合入上述原始历史，不增加或改写 TEMU 实现代码。
 
 ## 小组成员开始工作
 
@@ -71,7 +94,7 @@ python3 TEMU/tests/test_existing_programs.py --cross-prefix /实际工具链目�
 
 ## Golden Trace
 
-每次运行 TEMU 都会在 TEMU 工作目录生成 `golden_trace.txt`。格式为每行 `pc rd value`：
+从 TEMU 目录运行命令行版本时，默认在该目录生成 `golden_trace.txt`。格式为每行 `pc rd value`：
 
 ```text
 # pc rd value
@@ -97,9 +120,9 @@ python3 TEMU/tests/test_golden_trace.py --json /tmp/golden-trace.json
 | 表达式求值 | 15 | 联合回归包含正常、非法输入及随机表达式 |
 | 监视点设置和删除 | 15 | 创建、显示、删除、触发、资源边界及恢复执行回归通过 |
 | Golden Trace | 15 | 五组汇编完整 PC/寄存器号/写回值核对，另有六项边界与生命周期场景通过 |
-| 图形界面 | 5 | 尚未实现，本标签不代表 GUI 完成 |
+| 图形界面 | 5 | 该检查点尚未包含 GUI，当前版本见上方 TEMU Studio |
 
-本轮实测：Golden Trace 11 场景、联合回归 167 项、ASan/UBSan 组件检查 156 项、现有汇编 5 组均通过。前五项对应评分表 95 分范围，实际评分以课程验收为准。Trace 当前采用带注释头的三列十六进制格式，符合课程所述信息要求；与实验四 CPU 的最终对比器对接尚未验证。
+该检查点实测：Golden Trace 11 场景、联合回归 167 项、ASan/UBSan 组件检查 156 项、现有汇编 5 组均通过。前五项对应评分表 95 分范围，实际评分以课程验收为准。Trace 当前采用带注释头的三列十六进制格式，符合课程所述信息要求；与实验四 CPU 的最终对比器对接尚未验证。
 
 ## 分支与历史
 

@@ -1,0 +1,20 @@
+appId: org.loongarch.temu.studio
+productName: TEMU Studio
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**/*
+  - resources/icon.png
+  - resources/CODICONS-NOTICE.txt
+electronDist: node_modules/electron/dist
+npmRebuild: false
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  artifactName: TEMU-Studio-${version}-${arch}-Setup.${ext}

@@ -1,0 +1,491 @@
+{
+  "schema_version": "1.0",
+  "file": "implementation.json",
+  "description": "现有 RTL 与目标结构的差异清单。status 取值：implemented（现有已满足）、partial（部分满足）、planned（完全缺失）、defect（现有实现有缺陷需修正）。不得把 planned 项当作已实现。",
+  "summary": {
+    "current_scope": "五级流水线骨架 + 仅 andi 的部分译码与执行；无分支、无前递、无数据 RAM、无 trap。",
+    "target_scope": "17 条 TEMU 指令 + trap 的完整五级数据通路。",
+    "component_status_counts": { "implemented": 7, "partial": 12, "planned": 14 },
+    "note": "计数按 components.json 中的 implementation 字段统计，以校验脚本输出为准。"
+  },
+  "areas": [
+    {
+      "area": "IF 取指",
+      "items": [
+        {
+          "id": "I01",
+          "title": "取指地址与异步 ROM 错位一条指令",
+          "status": "defect",
+          "current": "if_stage.sv:24 使用 iaddr = pc_next；inst_rom 为异步读（无时钟端口，inst_rom.xci C_HAS_CLK=0），IF/ID 在同一沿锁存 pc 与 pc+4 处的指令。",
+          "target": "iaddr = pc；IF/ID 锁存同一地址的 pc 与指令。连线 L022 源端口为 C_IF_PC.pc，切片 [15:2]。",
+          "reason": "异步 ROM 无读延迟，地址必须与 PC 同拍。",
+          "impact": "若不改，debug_wb_pc 与 golden trace 的 pc 整体相差 4 字节，GUI 取指高亮也会错一条。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/if_stage.sv", "lines": "12-26" }],
+          "target_components": ["C_IF_PC", "C_IF_IMEM", "C_PR_IFID"],
+          "target_connections": ["L022", "L023", "L024"]
+        },
+        {
+          "id": "I02",
+          "title": "缺少下一条 PC 选择",
+          "status": "planned",
+          "current": "if_stage.sv:20 直接 pc <= pc_next，pc_next 恒为 pc+4。",
+          "target": "C_IF_NPC_MUX 在 pc_plus4 与 br_target 间选择，选择信号为 EXE 的 taken。",
+          "reason": "分支成立时 PC 必须装目标地址。",
+          "impact": "无分支支持。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/if_stage.sv", "lines": "12-24" }],
+          "target_components": ["C_IF_NPC_MUX"],
+          "target_connections": ["L027", "L028", "L029", "L020"]
+        },
+        {
+          "id": "I03",
+          "title": "PC 无写使能",
+          "status": "planned",
+          "current": "if_stage.sv:15-22 每个时钟沿无条件 pc <= pc_next。",
+          "target": "增加 write_en；暂停、trap 时冻结。",
+          "reason": "载入-使用暂停与停机需要保持 PC。",
+          "impact": "暂停/停机无法实现。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/if_stage.sv", "lines": "15-22" }],
+          "target_components": ["C_IF_PC", "C_CTRL_HAZARD"],
+          "target_connections": ["L019"]
+        },
+        {
+          "id": "I04",
+          "title": "指令 ROM 已正确例化",
+          "status": "implemented",
+          "current": "FullSyS.sv:52-55 例化 inst_rom，a = iaddr[15:2]，spo = inst。",
+          "target": "保持；地址改为 pc[15:2]。",
+          "reason": "IP 深度 16384 字，覆盖 64 KB。",
+          "impact": "无需改动 IP。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite_FullSyS.sv", "lines": "52-55" }],
+          "target_components": ["C_IF_IMEM"],
+          "target_connections": ["L022"]
+        },
+        {
+          "id": "I05",
+          "title": "IF/ID 无 valid/flush/write_en",
+          "status": "partial",
+          "current": "ifid_reg.sv:20-33 只有 pc、inst、debug_pc 三个字段，复位清零。",
+          "target": "增加 valid；增加 flush 与 write_en；合并重复的 debug_pc。",
+          "reason": "清空、暂停与气泡表示。",
+          "impact": "分支清空、暂停与调试气泡显示。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/ifid_reg.sv", "lines": "20-33" }],
+          "target_components": ["C_PR_IFID"],
+          "target_connections": ["L025", "L026", "L091"]
+        },
+        {
+          "id": "I06",
+          "title": "debug PC 字段重复",
+          "status": "partial",
+          "current": "if_stage 同时输出 pc 与 debug_wb_pc（都等于 pc）；ifid_reg、各流水寄存器各带一份 debug 字段。",
+          "target": "每个流水寄存器只保留一个 pc 字段，调试输出在 WB 统一产生。",
+          "reason": "减少重复字段，避免两处 PC 不一致。",
+          "impact": "流水字段宽度与 GUI 观察。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite.sv", "lines": "67-74" }],
+          "target_components": ["C_PR_IFID", "C_PR_IDEXE", "C_PR_EXMEM", "C_PR_MEMWB"],
+          "target_connections": ["L090", "L132", "L151", "L162"]
+        }
+      ]
+    },
+    {
+      "area": "ID 译码与寄存器",
+      "items": [
+        {
+          "id": "D10",
+          "title": "译码器只识别 andi",
+          "status": "partial",
+          "current": "id_stage.sv:49 只有 inst_andi 一条译码表达式。",
+          "target": "C_ID_DECODE 输出 18 个 is_* 信号，镜照 TEMU 的 op1/op2/op3 三级表。",
+          "reason": "功能边界由 TEMU 决定。",
+          "impact": "其余 16 条指令无法执行。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "47-49" }],
+          "target_components": ["C_ID_DECODE"],
+          "target_connections": ["L033", "L034", "L035", "L036", "L038", "L039", "L040", "L041", "L042", "L043", "L044", "L045", "L046", "L047", "L048", "L049", "L050", "L051", "L052", "L053", "L054", "L055"]
+        },
+        {
+          "id": "D11",
+          "title": "字段提取不完整",
+          "status": "partial",
+          "current": "id_stage.sv:38-41 只定义 op17、rd、rj、imm12。",
+          "target": "增加 rk、imm20、offs16、op1/op2/op3。",
+          "reason": "3R、I20、分支需要。",
+          "impact": "3R/I20/分支无法译码。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "37-41" }],
+          "target_components": ["C_ID_FIELD"],
+          "target_connections": ["L034", "L035", "L036", "L058", "L066", "L069"]
+        },
+        {
+          "id": "D12",
+          "title": "控制信号只覆盖 andi",
+          "status": "partial",
+          "current": "id_stage.sv:51-72 只生成 andi 的 alutype/aluop/wreg/immsel/sext。",
+          "target": "16 个 ID 级控制信号，完整真值表见 control_signals.json。",
+          "reason": "每条指令需要不同控制组合。",
+          "impact": "其他指令控制错误。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "51-72" }],
+          "target_components": ["C_ID_CTRL"],
+          "target_connections": ["L038", "L039", "L040", "L041", "L042", "L043", "L044", "L045", "L046", "L047", "L048", "L049", "L050", "L051", "L052", "L053", "L054", "L055"]
+        },
+        {
+          "id": "D13",
+          "title": "立即数生成只支持 12 位",
+          "status": "partial",
+          "current": "id_stage.sv:82-84 用 id_sext 在零扩展与符号扩展 12 位间选择。",
+          "target": "imm_sel 三档，增加 imm20<<12。",
+          "reason": "lu12i.w / pcaddu12i。",
+          "impact": "I20 指令结果错误。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "82-84" }],
+          "target_components": ["C_ID_IMMGEN"],
+          "target_connections": ["L065", "L066", "L067", "L074"]
+        },
+        {
+          "id": "D14",
+          "title": "读端口 2 地址恒为 0",
+          "status": "planned",
+          "current": "id_stage.sv:77 assign ra2 = 5'b0。",
+          "target": "C_ID_RA2_MUX 在 rk 与 rd 间选择。",
+          "reason": "3R 的 rk、store 的写数据、分支的第二操作数都需要读端口 2。",
+          "impact": "3R/store/分支操作数缺失。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "75-77" }],
+          "target_components": ["C_ID_RA2_MUX"],
+          "target_connections": ["L058", "L059", "L060", "L061"]
+        },
+        {
+          "id": "D15",
+          "title": "源操作数 1 恒为 rd1",
+          "status": "planned",
+          "current": "id_stage.sv:87 assign id_src1_o = rd1。",
+          "target": "C_ID_SRC1_MUX 在 rd1 与 PC 间选择。",
+          "reason": "pcaddu12i 需要 PC。",
+          "impact": "pcaddu12i 结果错误。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "86-87" }],
+          "target_components": ["C_ID_SRC1_MUX"],
+          "target_connections": ["L062", "L063", "L064"]
+        },
+        {
+          "id": "D16",
+          "title": "src2 在 ID 级二选一，store 数据丢失",
+          "status": "partial",
+          "current": "id_stage.sv:89-90 在 ID 级把 imm32 与 rd2 压成一条 src2 通路。",
+          "target": "rd2 与 imm32 分两路进入 ID/EXE；ALU B 口在 EXE 选择，rd2 同时作为 store 数据。",
+          "reason": "store 的地址用立即数，写数据用 rd 寄存器，二者必须同时存在。",
+          "impact": "st.w/st.b 无法写出正确数据。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/id_stage.sv", "lines": "89-90" }],
+          "target_components": ["C_EXE_B_MUX", "C_PR_IDEXE"],
+          "target_connections": ["L072", "L074", "L112", "L113", "L114", "L115"]
+        },
+        {
+          "id": "D17",
+          "title": "无分支目标加法器",
+          "status": "planned",
+          "current": "不存在。",
+          "target": "C_ID_BR_ADD 计算 pc + (signext(offs16)<<2)，经 ID/EXE 送到 NPC。",
+          "reason": "分支目标。",
+          "impact": "分支无法跳转。",
+          "current_source": [],
+          "target_components": ["C_ID_BR_ADD"],
+          "target_connections": ["L068", "L069", "L089", "L028"]
+        },
+        {
+          "id": "D18",
+          "title": "寄存器 4 复位初值为演示 hack",
+          "status": "defect",
+          "current": "regfile.sv:30 复位时 regs[4] <= 32'h01010101，注释说明是早期演示需要。",
+          "target": "所有寄存器复位为 0。",
+          "reason": "加入 I 型指令后该 hack 不必要，且会污染程序初值。",
+          "impact": "依赖 r4 初值的程序行为错误；与 TEMU 全零初值不一致。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/regfile.sv", "lines": "24-58" }],
+          "target_components": ["C_ID_REGFILE"],
+          "target_connections": ["L014"]
+        },
+        {
+          "id": "D19",
+          "title": "寄存器堆读写与 r0 保护已实现",
+          "status": "implemented",
+          "current": "regfile.sv:60 写 r0 被屏蔽；regfile.sv:70-71, 81-82 读 r0 返回 0；双读口异步读。",
+          "target": "保持。",
+          "reason": "LoongArch r0 恒为零。",
+          "impact": "无需改动。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/regfile.sv", "lines": "60-85" }],
+          "target_components": ["C_ID_REGFILE"],
+          "target_connections": []
+        }
+      ]
+    },
+    {
+      "area": "EXE 执行",
+      "items": [
+        {
+          "id": "E01",
+          "title": "ALU 只实现 ANDI",
+          "status": "partial",
+          "current": "exe_stage.sv:29 只做 (aluop==ANDI) ? (src1 & src2) : 0；exe_stage.sv:35 只有 LOGIC 类型输出结果。",
+          "target": "C_EXE_ALU 支持 ADD/AND/OR/XOR/SLL/SLTU/PASS_B，功能码表见 components.json。",
+          "reason": "17 条指令的运算需求。",
+          "impact": "除 andi 外全部错误。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/exe_stage.sv", "lines": "26-35" }],
+          "target_components": ["C_EXE_ALU"],
+          "target_connections": ["L106", "L115", "L117", "L130"]
+        },
+        {
+          "id": "E02",
+          "title": "无分支比较器",
+          "status": "planned",
+          "current": "不存在。",
+          "target": "C_EXE_BRCMP 比较前递后的 rj/rd，输出 taken。",
+          "reason": "beq/bne/bgeu。",
+          "impact": "分支无法判定。",
+          "current_source": [],
+          "target_components": ["C_EXE_BRCMP"],
+          "target_connections": ["L107", "L116", "L118", "L119", "L029", "L030"]
+        },
+        {
+          "id": "E03",
+          "title": "无前递网络",
+          "status": "planned",
+          "current": "exe_stage 直接使用 ID/EXE 寄存器值。",
+          "target": "C_EXE_FWD_A/B + C_CTRL_FWD，EXE/MEM 与 MEM/WB 两级前递。",
+          "reason": "测试程序存在紧密依赖链；纯暂停方案代价更高。",
+          "impact": "相关指令结果错误或需要程序调度。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/exe_stage.sv", "lines": "23-35" }],
+          "target_components": ["C_EXE_FWD_A", "C_EXE_FWD_B", "C_CTRL_FWD"],
+          "target_connections": ["L103", "L104", "L105", "L109", "L110", "L111", "L112", "L116", "L131"]
+        },
+        {
+          "id": "E04",
+          "title": "ID/EXE 字段不足以支持前递与分支",
+          "status": "partial",
+          "current": "idexe_reg.sv:8-24 只锁存 alutype、aluop、src1、src2、wa、wreg、debug_pc。",
+          "target": "增加 valid、rs1/rs2、rd2/imm32 分路、mem_*、is_branch/branch_op、br_target、src1_from_pc。",
+          "reason": "前递需要源寄存器编号；访存需要显式控制。",
+          "impact": "后续各级无法获得必要信息。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/idexe_reg.sv", "lines": "3-47" }],
+          "target_components": ["C_PR_IDEXE"],
+          "target_connections": ["L070", "L071", "L073", "L074", "L079", "L082", "L083", "L084", "L085", "L086", "L087", "L088", "L089", "L091"]
+        },
+        {
+          "id": "E05",
+          "title": "alutype 字段可删除",
+          "status": "partial",
+          "current": "alutype（NOP/ARITH/LOGIC/MOVE/SHIFT）只用于 exe_stage 的结果选择；当前实现只用 LOGIC。",
+          "target": "ALU 功能完全由 alu_op 决定，不再需要 alutype。",
+          "reason": "减少重复编码。",
+          "impact": "GUI 可把 alu_op 作为唯一运算属性。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/defines.v", "lines": "30-35" }],
+          "target_components": ["C_EXE_ALU", "C_PR_IDEXE"],
+          "target_connections": ["L079", "L117"]
+        }
+      ]
+    },
+    {
+      "area": "MEM 访存",
+      "items": [
+        {
+          "id": "M01",
+          "title": "访存级为直通，无数据 RAM",
+          "status": "planned",
+          "current": "mem_stage.sv:20-23 只把 wa/wreg/wd 透传；FullSyS.sv:57-59 的 data_ram 例化是 TODO。",
+          "target": "例化 data_ram，we=mem_write，地址 [15:2]，异步读数据进入字节通道。",
+          "reason": "ld/st 指令需要数据存储器。",
+          "impact": "所有访存指令无实际效果。",
+          "current_source": [
+            { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/mem_stage.sv", "lines": "20-25" },
+            { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite_FullSyS.sv", "lines": "31-34, 57-59" }
+          ],
+          "target_components": ["C_MEM_DMEM"],
+          "target_connections": ["L141", "L143", "L144", "L145"]
+        },
+        {
+          "id": "M02",
+          "title": "无字节通道与载入扩展",
+          "status": "planned",
+          "current": "不存在。",
+          "target": "C_MEM_BYTE_LANE 处理 ld.b 符号扩展、st.b 读改写、ld.w/st.w 整字字节反转。",
+          "reason": "指令集中有 ld.b/st.b；COE 字节序与指令侧同源。",
+          "impact": "字节访存结果错误。",
+          "current_source": [],
+          "target_components": ["C_MEM_BYTE_LANE"],
+          "target_connections": ["L142", "L145", "L146", "L147", "L148", "L149", "L144"]
+        },
+        {
+          "id": "M03",
+          "title": "EXE/MEM 只携带 aluop",
+          "status": "partial",
+          "current": "exemem_reg.sv:8-19 携带 exe_aluop 供 MEM 判断；目标不再需要。",
+          "target": "改为显式 mem_read/mem_write/mem_size/mem_signed/wb_sel。",
+          "reason": "避免 MEM 重新译码 opcode。",
+          "impact": "控制一致性。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/exemem_reg.sv", "lines": "3-37" }],
+          "target_components": ["C_PR_EXMEM"],
+          "target_connections": ["L135", "L136", "L137", "L138", "L139", "L140"]
+        },
+        {
+          "id": "M04",
+          "title": "数据 RAM IP 无字节写使能",
+          "status": "planned",
+          "current": "data_ram.xci：C_HAS_WE=1、C_WIDTH=32，没有字节使能端口。",
+          "target": "st.b 采用同拍读改写：异步读回原字，组合替换字节，写口在时钟沿写入。",
+          "reason": "不改 IP，避免 Vivado 工程与 COE 流程变动。",
+          "impact": "st.b 需要读口与合并逻辑。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/ip/data_ram/data_ram.xci", "lines": "MODELPARAM_VALUE.*" }],
+          "target_components": ["C_MEM_DMEM", "C_MEM_BYTE_LANE"],
+          "target_connections": ["L143", "L144", "L145", "L146"]
+        }
+      ]
+    },
+    {
+      "area": "WB 写回",
+      "items": [
+        {
+          "id": "W01",
+          "title": "无写回数据选择",
+          "status": "planned",
+          "current": "mem_stage.sv:23 把 ALU 结果直接作为 dreg 送 WB；wb_stage.sv:24 直接写寄存器。",
+          "target": "C_WB_MUX 在 ALU 结果与载入值间选择。",
+          "reason": "load 需要写回内存数据。",
+          "impact": "load 写回错误。",
+          "current_source": [
+            { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/mem_stage.sv", "lines": "20-23" },
+            { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/wb_stage.sv", "lines": "22-24" }
+          ],
+          "target_components": ["C_WB_MUX"],
+          "target_connections": ["L156", "L157", "L158", "L159"]
+        },
+        {
+          "id": "W02",
+          "title": "写使能未受 valid 门控",
+          "status": "planned",
+          "current": "wb_stage.sv:27 debug_wb_rf_wen = wb_wreg_i，直接驱动寄存器堆 we。",
+          "target": "rf_we = wreg && valid。",
+          "reason": "清空/暂停产生的气泡不能写寄存器。",
+          "impact": "分支清空后可能误写。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/wb_stage.sv", "lines": "26-29" }],
+          "target_components": ["C_WB_WEGATE"],
+          "target_connections": ["L161", "L170", "L171"]
+        },
+        {
+          "id": "W03",
+          "title": "debug 输出已实现",
+          "status": "implemented",
+          "current": "wb_stage.sv:26-29 输出 debug_wb_pc/wen/wnum/wdata；testbench 在写回时打印。",
+          "target": "保持，PC 对齐问题由 I01 修正后自动正确。",
+          "reason": "golden trace 对照。",
+          "impact": "无需改动结构。",
+          "current_source": [
+            { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/wb_stage.sv", "lines": "26-29" },
+            { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sim_1/new/tb_Loongarch_Lite_FullSyS.sv", "lines": "27-35" }
+          ],
+          "target_components": ["C_WB_DEBUG"],
+          "target_connections": ["L162", "L163", "L164", "L165", "L166", "L167", "L168", "L169"]
+        }
+      ]
+    },
+    {
+      "area": "流水线控制",
+      "items": [
+        {
+          "id": "C01",
+          "title": "无冒险检测与前递判定",
+          "status": "planned",
+          "current": "顶层 Loongarch32_Lite.sv:76-155 只有流水寄存器与各级例化。",
+          "target": "C_CTRL_HAZARD 产生写使能/清空/暂停；C_CTRL_FWD 产生前递选择。",
+          "reason": "数据相关与分支控制。",
+          "impact": "流水线只能执行无相关的指令序列。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite.sv", "lines": "76-155" }],
+          "target_components": ["C_CTRL_HAZARD", "C_CTRL_FWD"],
+          "target_connections": ["L019", "L025", "L026", "L030", "L092", "L101", "L105", "L111"]
+        },
+        {
+          "id": "C02",
+          "title": "无 trap/停机",
+          "status": "planned",
+          "current": "defines.v 没有任何 trap 定义；译码不识别 0x80000000。",
+          "target": "ID 译码 trap，halt 冻结 PC 并清空流水线。",
+          "reason": "五组测试以 HIT_GOOD_TRAP 结束。",
+          "impact": "程序无法正常停机。",
+          "current_source": [],
+          "target_components": ["C_ID_DECODE", "C_ID_CTRL", "C_CTRL_HAZARD"],
+          "target_connections": ["L055", "L101", "L019", "L026", "L092"]
+        }
+      ]
+    },
+    {
+      "area": "SoC 与时钟",
+      "items": [
+        {
+          "id": "S01",
+          "title": "时钟分频已实现",
+          "status": "implemented",
+          "current": "clkdiv 100 MHz → 50 MHz；locked 生成 cpu_rst_n。",
+          "target": "保持。",
+          "reason": "板级时钟与 CPU 时钟分离。",
+          "impact": "无需改动。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite_FullSyS.sv", "lines": "11-24" }],
+          "target_components": ["C_SOC_PLL", "C_SOC_RSTSYNC"],
+          "target_connections": ["L001", "L002", "L003", "L004"]
+        },
+        {
+          "id": "S02",
+          "title": "SoC 顶层未例化数据 RAM",
+          "status": "planned",
+          "current": "FullSyS.sv:31-34 与 57-59 是 TODO 注释。",
+          "target": "按 connections.json 例化 data_ram 并连接 CPU 访存端口。",
+          "reason": "访存功能。",
+          "impact": "上板无法运行访存程序。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite_FullSyS.sv", "lines": "31-34, 57-59" }],
+          "target_components": ["C_MEM_DMEM"],
+          "target_connections": ["L010", "L141", "L143", "L144", "L145"]
+        },
+        {
+          "id": "S03",
+          "title": "Mcpu top.v 端口与 FullSyS 不匹配",
+          "status": "defect",
+          "current": "top.v 端口为 clk/locked/rxd/txd，并以此例化 FullSyS；但 Mcpu 的 FullSyS 端口是 sys_clk/sys_rst_n。",
+          "target": "按所选 SoC 顶层统一端口；若沿用 Mcpu 仿真工程，top.v 应改为 sys_clk/sys_rst_n。",
+          "reason": "上板综合会端口错误。",
+          "impact": "Mcpu 工程无法直接上板。",
+          "current_source": [
+            { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/top.v", "lines": "1-13" },
+            { "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite_FullSyS.sv", "lines": "1-4" }
+          ],
+          "target_components": ["C_SOC_PINS"],
+          "target_connections": ["L001", "L002"]
+        },
+        {
+          "id": "S04",
+          "title": "复位生成用阻塞赋值且异步释放",
+          "status": "defect",
+          "current": "FullSyS.sv:21-24 在 always_ff 中写 cpu_rst_n = 1'b1（阻塞赋值），复位随 locked 异步变化。",
+          "target": "建议改为异步复位、同步释放，或至少在同步时序块中使用非阻塞赋值。",
+          "reason": "时序分析与跨时钟域安全。",
+          "impact": "综合可过但风格与可靠性不佳。",
+          "current_source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/Loongarch32_Lite_FullSyS.sv", "lines": "20-24" }],
+          "target_components": ["C_SOC_RSTSYNC"],
+          "target_connections": ["L012", "L013", "L014", "L015", "L016", "L017"]
+        }
+      ]
+    }
+  ],
+  "defines_macro_mapping": [
+    { "macro": "PC_INIT", "value": "32'h80000000", "target_use": "C_CONST.pc_init → IF_PC.initial_pc", "status": "implemented" },
+    { "macro": "MREG_ENABLE", "value": "1'b1", "target_use": "wb_sel 的语义来源", "status": "planned" },
+    { "macro": "BSEL_BUS", "value": "3:0", "target_use": "mem_size / 字节通道选择", "status": "planned" },
+    { "macro": "SIGNED_EXT", "value": "1'b1", "target_use": "mem_signed", "status": "planned" },
+    { "macro": "IMM_ENABLE", "value": "1'b1", "target_use": "src2_sel", "status": "planned" },
+    { "macro": "UPPER_ENABLE", "value": "1'b1", "target_use": "imm_sel=2（imm20<<12）", "status": "planned" },
+    { "macro": "RT_ENABLE", "value": "1'b1", "target_use": "ra2_sel", "status": "planned" },
+    { "macro": "SHIFT_ENABLE", "value": "1'b1", "target_use": "alu_op=0x11（sll.w）", "status": "planned" },
+    { "macro": "ALUTYPE_BUS / NOP/ARITH/LOGIC/MOVE/SHIFT", "value": "2:0", "target_use": "目标由 alu_op 完全决定，alutype 不再需要", "status": "deprecated" },
+    { "macro": "MFHI/MFLO/MULT/SRL_W/SLT/SUBU 等 aluop", "value": "8'h**", "target_use": "17 条目标指令不使用；保留宏定义以兼容模板", "status": "unused" },
+    { "macro": "DOUBLE_REG_BUS", "value": "63:0", "target_use": "无 64 位运算，未使用", "status": "unused" }
+  ],
+  "open_questions": [
+    { "id": "Q01", "question": "实验四指导书不在仓库，是否存在超出 TEMU 的指令/功能要求", "impact": "功能边界", "handling": "以 TEMU 与五组测试为准，不加入额外指令" },
+    { "id": "Q02", "question": "数据 RAM 仅 64 KB，0x80010000 与 0x80400000 别名", "impact": "同时使用两个数据基址的程序", "handling": "现有测试未触发；如需区分需更大 IP" },
+    { "id": "Q03", "question": "数据 COE 字节序依赖 convert.c 现状", "impact": "若工具改为小端输出，MEM 字节通道需同步调整", "handling": "决策见 architecture.md 7.3：在 RTL 侧归一化" },
+    { "id": "Q04", "question": "trap 判定用整字 0x80000000，TEMU 用 op1=0x20 整组", "impact": "非规范编码 trap 行为", "handling": "工具链只产生 0x80000000，实际等价" },
+    { "id": "Q05", "question": "非对齐 ld.w/st.w 行为未定义", "impact": "非对齐程序", "handling": "目标不承诺支持；测试全部对齐" },
+    { "id": "Q06", "question": "未实现指令的处理方式", "impact": "错误程序诊断", "handling": "目标为全零控制的安全空操作；是否加非法指令停机待定" },
+    { "id": "Q07", "question": "trap 在 ID 还是 MEM 停机", "impact": "流水线排空时刻", "handling": "选 ID 停机；不影响测试结果" },
+    { "id": "Q08", "question": "上板 UART/数码管是否需展示寄存器或结果", "impact": "实验四验收", "handling": "本模型只保留 debug 输出，外设待要求明确" }
+  ]
+}

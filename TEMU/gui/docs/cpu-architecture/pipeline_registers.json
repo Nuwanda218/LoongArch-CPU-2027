@@ -1,0 +1,94 @@
+{
+  "schema_version": "1.0",
+  "file": "pipeline_registers.json",
+  "description": "四组流水线寄存器的字段定义、复位值、字段来源与消费者。字段名与 components.json 的端口一一对应。valid 位用于区分气泡与真实指令。",
+  "registers": [
+    {
+      "id": "C_PR_IFID",
+      "name": "IF/ID",
+      "boundary": "IF → ID",
+      "description": "保存取指结果：PC 与 ROM 原始字。",
+      "implementation": "partial",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/ifid_reg.sv", "lines": "20-33" }],
+      "notes": "现有实现无 valid/flush/write_en；debug_pc 与 pc 在顶层是同一信号的一对重复字段，目标合并。",
+      "fields": [
+        { "name": "valid", "width": 1, "reset": "0", "producer": "C_CTRL_HAZARD / 取指有效", "consumer": "C_ID_CTRL, C_CTRL_HAZARD, C_PR_IDEXE", "meaning": "本级指令有效；flush 时清 0" },
+        { "name": "pc", "width": 32, "reset": "0x80000000", "producer": "C_IF_PC.pc", "consumer": "C_ID_SRC1_MUX, C_ID_BR_ADD, C_PR_IDEXE", "meaning": "指令 PC；debug 链与 pcaddu12i 共用" },
+        { "name": "inst", "width": 32, "reset": "0x00000000", "producer": "C_IF_IMEM.inst_raw", "consumer": "C_ID_SWAP", "meaning": "ROM 原始指令字（未归一化）" }
+      ]
+    },
+    {
+      "id": "C_PR_IDEXE",
+      "name": "ID/EXE",
+      "boundary": "ID → EXE",
+      "description": "保存译码后的操作数、控制、分支目标。",
+      "implementation": "partial",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/idexe_reg.sv", "lines": "26-47" }],
+      "notes": "现有字段：alutype、aluop、src1、src2、wa、wreg、debug_pc。目标用 valid 表示气泡，删除 alutype，增加访存/分支/前递字段。",
+      "fields": [
+        { "name": "valid", "width": 1, "reset": "0", "producer": "C_PR_IFID.out_valid", "consumer": "C_CTRL_HAZARD, C_PR_EXMEM", "meaning": "EXE 级指令有效；flush 时清 0，并同步清零 wreg/mem_read/mem_write/is_branch" },
+        { "name": "pc", "width": 32, "reset": "0x80000000", "producer": "C_PR_IFID.out_pc", "consumer": "C_PR_EXMEM, C_WB_DEBUG", "meaning": "指令 PC" },
+        { "name": "src1", "width": 32, "reset": "0", "producer": "C_ID_SRC1_MUX", "consumer": "C_EXE_FWD_A", "meaning": "源操作数 1（rd1 或 PC）" },
+        { "name": "rs1", "width": 5, "reset": "0", "producer": "C_ID_FIELD.rj", "consumer": "C_CTRL_FWD", "meaning": "源寄存器 1 编号" },
+        { "name": "rd2", "width": 32, "reset": "0", "producer": "C_ID_REGFILE.rd2", "consumer": "C_EXE_FWD_B", "meaning": "第二寄存器操作数" },
+        { "name": "rs2", "width": 5, "reset": "0", "producer": "C_ID_RA2_MUX.ra2", "consumer": "C_CTRL_FWD", "meaning": "第二源寄存器编号" },
+        { "name": "imm32", "width": 32, "reset": "0", "producer": "C_ID_IMMGEN.imm32", "consumer": "C_EXE_B_MUX", "meaning": "扩展后的立即数" },
+        { "name": "src1_from_pc", "width": 1, "reset": "0", "producer": "C_ID_CTRL.src1_sel", "consumer": "C_CTRL_FWD", "meaning": "src1 来自 PC，禁止前递" },
+        { "name": "src2_sel", "width": 1, "reset": "0", "producer": "C_ID_CTRL.src2_sel", "consumer": "C_EXE_B_MUX", "meaning": "ALU B 口选立即数" },
+        { "name": "rs1_use", "width": 1, "reset": "0", "producer": "C_ID_CTRL.rs1_use", "consumer": "C_CTRL_FWD", "meaning": "rs1 被指令使用" },
+        { "name": "rs2_use", "width": 1, "reset": "0", "producer": "C_ID_CTRL.rs2_use", "consumer": "C_CTRL_FWD", "meaning": "rs2 被指令使用" },
+        { "name": "alu_op", "width": 8, "reset": "0x00", "producer": "C_ID_CTRL.alu_op", "consumer": "C_EXE_ALU", "meaning": "ALU 功能码" },
+        { "name": "wa", "width": 5, "reset": "0", "producer": "C_ID_FIELD.rd", "consumer": "C_PR_EXMEM, C_CTRL_HAZARD", "meaning": "目的寄存器" },
+        { "name": "wreg", "width": 1, "reset": "0", "producer": "C_ID_CTRL.wreg", "consumer": "C_PR_EXMEM", "meaning": "写回使能" },
+        { "name": "mem_read", "width": 1, "reset": "0", "producer": "C_ID_CTRL.mem_read", "consumer": "C_PR_EXMEM, C_CTRL_HAZARD", "meaning": "load 标记" },
+        { "name": "mem_write", "width": 1, "reset": "0", "producer": "C_ID_CTRL.mem_write", "consumer": "C_PR_EXMEM", "meaning": "store 标记" },
+        { "name": "mem_size", "width": 2, "reset": "0", "producer": "C_ID_CTRL.mem_size", "consumer": "C_PR_EXMEM", "meaning": "00=字，01=字节" },
+        { "name": "mem_signed", "width": 1, "reset": "0", "producer": "C_ID_CTRL.mem_signed", "consumer": "C_PR_EXMEM", "meaning": "载入符号扩展" },
+        { "name": "wb_sel", "width": 1, "reset": "0", "producer": "C_ID_CTRL.wb_sel", "consumer": "C_PR_EXMEM", "meaning": "写回来源" },
+        { "name": "is_branch", "width": 1, "reset": "0", "producer": "C_ID_CTRL.is_branch", "consumer": "C_EXE_BRCMP", "meaning": "分支标记" },
+        { "name": "branch_op", "width": 2, "reset": "0", "producer": "C_ID_CTRL.branch_op", "consumer": "C_EXE_BRCMP", "meaning": "00=eq，01=ne，10=geu" },
+        { "name": "br_target", "width": 32, "reset": "0", "producer": "C_ID_BR_ADD.br_target", "consumer": "C_IF_NPC_MUX", "meaning": "分支目标" }
+      ]
+    },
+    {
+      "id": "C_PR_EXMEM",
+      "name": "EXE/MEM",
+      "boundary": "EXE → MEM",
+      "description": "保存访存地址、store 数据与写回信息。",
+      "implementation": "partial",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/exemem_reg.sv", "lines": "22-37" }],
+      "notes": "现有字段：aluop、wa、wreg、wd、debug_pc。目标用显式 mem_* 控制替代 aluop。",
+      "fields": [
+        { "name": "valid", "width": 1, "reset": "0", "producer": "C_PR_IDEXE.out_valid", "consumer": "C_PR_MEMWB", "meaning": "MEM 级指令有效；为 0 时 out_wreg/out_mem_read/out_mem_write 强制为 0" },
+        { "name": "pc", "width": 32, "reset": "0x80000000", "producer": "C_PR_IDEXE.out_pc", "consumer": "C_PR_MEMWB, C_WB_DEBUG", "meaning": "指令 PC" },
+        { "name": "alu_result", "width": 32, "reset": "0", "producer": "C_EXE_ALU.result", "consumer": "C_MEM_DMEM, C_MEM_BYTE_LANE, C_PR_MEMWB, C_EXE_FWD_A/B", "meaning": "ALU 结果 / 访存地址" },
+        { "name": "store_data", "width": 32, "reset": "0", "producer": "C_EXE_FWD_B.out", "consumer": "C_MEM_BYTE_LANE", "meaning": "store 写数据" },
+        { "name": "wa", "width": 5, "reset": "0", "producer": "C_PR_IDEXE.out_wa", "consumer": "C_PR_MEMWB, C_CTRL_FWD", "meaning": "目的寄存器" },
+        { "name": "wreg", "width": 1, "reset": "0", "producer": "C_PR_IDEXE.out_wreg", "consumer": "C_PR_MEMWB, C_CTRL_FWD", "meaning": "写回使能" },
+        { "name": "mem_read", "width": 1, "reset": "0", "producer": "C_PR_IDEXE.out_mem_read", "consumer": "C_CTRL_FWD", "meaning": "load 标记（禁止从 ALU 结果前递）" },
+        { "name": "mem_write", "width": 1, "reset": "0", "producer": "C_PR_IDEXE.out_mem_write", "consumer": "C_MEM_DMEM.we", "meaning": "store 标记" },
+        { "name": "mem_size", "width": 2, "reset": "0", "producer": "C_PR_IDEXE.out_mem_size", "consumer": "C_MEM_BYTE_LANE", "meaning": "访存宽度" },
+        { "name": "mem_signed", "width": 1, "reset": "0", "producer": "C_PR_IDEXE.out_mem_signed", "consumer": "C_MEM_BYTE_LANE", "meaning": "载入符号扩展" },
+        { "name": "wb_sel", "width": 1, "reset": "0", "producer": "C_PR_IDEXE.out_wb_sel", "consumer": "C_PR_MEMWB", "meaning": "写回来源" }
+      ]
+    },
+    {
+      "id": "C_PR_MEMWB",
+      "name": "MEM/WB",
+      "boundary": "MEM → WB",
+      "description": "保存写回所需的 ALU 结果、载入值与目的寄存器。",
+      "implementation": "partial",
+      "source": [{ "file": "CPU/Mcpu/Loongarch32_Lite.srcs/sources_1/new/memwb_reg.sv", "lines": "21-36" }],
+      "notes": "现有字段：wa、wreg、dreg、debug_pc；无 valid 与 wb_sel。",
+      "fields": [
+        { "name": "valid", "width": 1, "reset": "0", "producer": "C_PR_EXMEM.out_valid", "consumer": "C_WB_WEGATE", "meaning": "WB 级指令有效；为 0 时 out_wreg 强制为 0，配合 WB 门控" },
+        { "name": "pc", "width": 32, "reset": "0x80000000", "producer": "C_PR_EXMEM.out_pc", "consumer": "C_WB_DEBUG", "meaning": "指令 PC" },
+        { "name": "alu_result", "width": 32, "reset": "0", "producer": "C_PR_EXMEM.out_alu_result", "consumer": "C_WB_MUX", "meaning": "ALU 结果" },
+        { "name": "load_value", "width": 32, "reset": "0", "producer": "C_MEM_BYTE_LANE.load_value", "consumer": "C_WB_MUX", "meaning": "载入值" },
+        { "name": "wa", "width": 5, "reset": "0", "producer": "C_PR_EXMEM.out_wa", "consumer": "C_ID_REGFILE, C_WB_DEBUG, C_CTRL_FWD, C_WB_WEGATE", "meaning": "目的寄存器" },
+        { "name": "wreg", "width": 1, "reset": "0", "producer": "C_PR_EXMEM.out_wreg", "consumer": "C_WB_WEGATE, C_CTRL_FWD", "meaning": "写回使能（原始）" },
+        { "name": "wb_sel", "width": 1, "reset": "0", "producer": "C_PR_EXMEM.out_wb_sel", "consumer": "C_WB_MUX", "meaning": "0=ALU，1=载入值" }
+      ]
+    }
+  ]
+}

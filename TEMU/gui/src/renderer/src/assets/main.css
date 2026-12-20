@@ -1,0 +1,132 @@
+@import './theme.css';
+@import './base.css';
+
+/* Use Elements for behavior. Only toolbar actions lose the normal button frame. */
+vscode-button {
+  flex: none;
+  vertical-align: middle;
+}
+vscode-button::part(base) {
+  border-radius: var(--wb-radius);
+  min-height: 26px;
+  padding: 0 var(--wb-pad);
+}
+vscode-button[icon-only],
+vscode-button.action {
+  --vscode-button-border: transparent;
+  --vscode-button-secondaryHoverBackground: var(--vscode-toolbar-hoverBackground);
+}
+vscode-button[icon-only]::part(base) {
+  min-width: 0;
+  min-height: 0;
+  width: var(--wb-action);
+  height: var(--wb-action);
+  padding: 0;
+}
+vscode-button.is-active {
+  --vscode-button-secondaryForeground: var(--wb-bright);
+  --vscode-button-secondaryBackground: var(--vscode-toolbar-activeBackground);
+}
+vscode-button:active:not([disabled])::part(base) {
+  background: var(--vscode-toolbar-activeBackground);
+}
+vscode-button:focus::part(base) {
+  outline: none;
+}
+vscode-button:focus-visible::part(base) {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+.region-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--wb-pad);
+  height: var(--wb-header);
+  flex: none;
+  padding: 0 var(--wb-pad) 0 var(--wb-inset);
+  background: var(--vscode-sideBar-background);
+  color: var(--vscode-foreground);
+  font-size: var(--wb-small);
+  font-weight: var(--wb-weight);
+  user-select: none;
+}
+.region-title > span:first-child,
+.truncate {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.region-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--wb-gap);
+  flex: none;
+}
+.muted {
+  color: var(--vscode-descriptionForeground);
+}
+.mono,
+code {
+  font-family: var(--wb-mono);
+  font-variant-numeric: tabular-nums;
+}
+.file-mark {
+  flex: none;
+  display: inline-block;
+  text-align: center;
+  width: var(--wb-icon);
+  font: var(--wb-weight) 13px/16px var(--wb-mono);
+  color: var(--wb-accent-text);
+}
+.file-mark.asm {
+  color: var(--cpu-value);
+}
+.file-mark.disasm {
+  color: var(--cpu-memory);
+}
+.empty-state {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  align-items: center;
+  gap: var(--wb-pad);
+  padding: var(--wb-inset);
+  text-align: center;
+  color: var(--vscode-descriptionForeground);
+}
+.data-table {
+  width: 100%;
+  border-spacing: 0;
+  font: var(--wb-data-font);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.data-table th,
+.data-table td {
+  height: var(--wb-row);
+  padding: 0 var(--wb-inset);
+  text-align: left;
+}
+.data-table th {
+  position: sticky;
+  top: 0;
+  background: var(--vscode-panel-background);
+  border-bottom: 1px solid var(--vscode-panel-border);
+  font: var(--wb-weight) var(--wb-small)/var(--wb-line) var(--vscode-font-family);
+  color: var(--vscode-descriptionForeground);
+}
+.data-table tbody tr:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+.data-table tr.changed {
+  background: var(--cpu-active-bg);
+  color: var(--cpu-data);
+}
+.data-table tr.changed td:first-child {
+  box-shadow: inset 2px 0 var(--cpu-data);
+}

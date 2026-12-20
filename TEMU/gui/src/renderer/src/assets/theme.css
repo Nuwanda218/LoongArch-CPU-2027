@@ -1,0 +1,87 @@
+/* Dark Modern (VS Code 1.150). Keep the host's semantic names so the same
+   values reach both ordinary DOM and VSCode Elements shadow roots. */
+:root {
+  color-scheme: dark;
+  --vscode-foreground: #ccc;
+  --vscode-descriptionForeground: #9d9d9d;
+  --vscode-icon-foreground: var(--vscode-foreground);
+  --vscode-focusBorder: #0078d4;
+  --vscode-errorForeground: #f85149;
+  --vscode-editorWarning-foreground: #cca700;
+  --vscode-testing-iconPassed: #73c991;
+  --vscode-debugIcon-startForeground: #89d185;
+  --vscode-debugIcon-stepOverForeground: #75beff;
+  --vscode-debugIcon-restartForeground: #89d185;
+  --vscode-debugIcon-pauseForeground: #75beff;
+
+  --vscode-editor-background: #1f1f1f;
+  --vscode-editor-foreground: var(--vscode-foreground);
+  --vscode-editor-selectionBackground: #264f78;
+  --vscode-editorLineNumber-foreground: #858585;
+  --vscode-editorGroup-border: #ffffff17;
+  --vscode-sideBar-background: #181818;
+  --vscode-sideBar-border: #2b2b2b;
+  --vscode-titleBar-activeBackground: var(--vscode-sideBar-background);
+  --vscode-activityBar-background: var(--vscode-sideBar-background);
+  --vscode-activityBar-foreground: #d7d7d7;
+  --vscode-activityBar-inactiveForeground: #868686;
+  --vscode-activityBar-activeBorder: #0078d4;
+  --vscode-statusBar-background: var(--vscode-sideBar-background);
+  --vscode-statusBarItem-remoteBackground: #0078d4;
+  --vscode-statusBarItem-remoteForeground: #fff;
+  --vscode-debugToolBar-background: var(--vscode-sideBar-background);
+  --vscode-panel-background: var(--vscode-sideBar-background);
+  --vscode-panel-border: var(--vscode-sideBar-border);
+  --vscode-panelTitle-activeBorder: #0078d4;
+  --vscode-panelTitle-activeForeground: var(--vscode-foreground);
+  --vscode-panelTitle-inactiveForeground: var(--vscode-descriptionForeground);
+  --vscode-tab-activeBackground: var(--vscode-editor-background);
+  --vscode-tab-activeBorderTop: #0078d4;
+  --vscode-tab-activeForeground: #fff;
+  --vscode-tab-inactiveBackground: var(--vscode-sideBar-background);
+  --vscode-tab-inactiveForeground: var(--vscode-descriptionForeground);
+  --vscode-sash-hoverBorder: var(--vscode-focusBorder);
+
+  --vscode-toolbar-hoverBackground: #5a5d5e50;
+  --vscode-toolbar-activeBackground: #63666750;
+  --vscode-button-background: #0078d4;
+  --vscode-button-foreground: #fff;
+  --vscode-button-hoverBackground: #026ec1;
+  --vscode-button-border: #ffffff1a;
+  --vscode-button-secondaryBackground: transparent;
+  --vscode-button-secondaryForeground: var(--vscode-foreground);
+  --vscode-button-secondaryHoverBackground: #2b2b2b;
+  --vscode-list-hoverBackground: #2a2d2e;
+  --vscode-list-hoverForeground: var(--vscode-foreground);
+  --vscode-list-activeSelectionBackground: #04395e;
+  --vscode-list-activeSelectionForeground: #fff;
+  --vscode-list-inactiveSelectionBackground: #37373d;
+  --vscode-list-focusOutline: var(--vscode-focusBorder);
+  --vscode-list-focusAndSelectionOutline: var(--vscode-focusBorder);
+  --vscode-tree-indentGuidesStroke: #585858;
+  --vscode-input-background: #313131;
+  --vscode-input-border: #3c3c3c;
+  --vscode-input-placeholderForeground: #989898;
+  --vscode-dropdown-background: var(--vscode-input-background);
+  --vscode-dropdown-border: var(--vscode-input-border);
+  --vscode-scrollbarSlider-background: #79797966;
+  --vscode-scrollbarSlider-hoverBackground: #646464b3;
+  --vscode-scrollbarSlider-activeBackground: #bfbfbf66;
+
+  /* Domain semantics are independent of UI selection and keyboard focus. */
+  --wb-canvas: #1b1b1b;
+  --wb-grid: #333;
+  --wb-accent-text: #75beff;
+  --wb-bright: #fff;
+  --cpu-data: #4ec9b0;
+  --cpu-control: #75beff;
+  --cpu-memory: #ce9178;
+  --cpu-active-bg: #17392f;
+  --cpu-wire: #858585;
+  --cpu-node: #242424;
+  --cpu-value: #dcdcaa;
+  --code-comment: #82a86a;
+  --code-keyword: #569cd6;
+  --code-register: #9cdcfe;
+  --code-number: #b5cea8;
+}
