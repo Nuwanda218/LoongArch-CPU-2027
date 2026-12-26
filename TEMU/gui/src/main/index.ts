@@ -1,9 +1,11 @@
-import { app, shell, BrowserWindow, ipcMain, screen } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, nativeTheme, screen } from 'electron'
 import { Service } from './temu/service'
 import type { Request } from '../shared/backend'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
+
+const isWindows = process.platform === 'win32'
 
 function createWindow(): void {
   const { width, height } = screen.getPrimaryDisplay().workAreaSize
@@ -13,6 +15,12 @@ function createWindow(): void {
     backgroundColor: '#1f1f1f',
     show: false,
     autoHideMenuBar: true,
+    titleBarStyle: isWindows ? 'hidden' : 'default',
+    titleBarOverlay: isWindows && {
+      color: '#181818',
+      symbolColor: '#cccccc',
+      height: 34 // Leave the last pixel of the 35px title bar for its bottom border.
+    },
     icon,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -22,6 +30,7 @@ function createWindow(): void {
     }
   })
 
+  if (isWindows) mainWindow.removeMenu()
   const wc = mainWindow.webContents
   let service: Service | undefined
   function dispose(): void {
@@ -61,6 +70,7 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
+  if (isWindows) nativeTheme.themeSource = 'dark'
   electronApp.setAppUserModelId('org.loongarch.temu.studio')
 
   app.on('browser-window-created', (_, window) => {
