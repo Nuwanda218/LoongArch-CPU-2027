@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { useWorkbench } from './useWorkbench'
-import AppIcon from './AppIcon.vue'
+import logo from '../assets/temu.svg'
 import IconButton from './IconButton.vue'
 const { state, files, layout, resetLayout } = useWorkbench()
 </script>
 <template>
   <header class="title-bar" data-testid="titlebar">
-    <div class="brand"><AppIcon name="cpu" :size="18" />TEMU Studio</div>
+    <div class="brand">
+      <img :src="logo" width="20" height="20" alt="" draggable="false" />
+      <span>TEMU Studio</span>
+    </div>
     <span class="project-name truncate">
       {{ files.find((f) => f.id === state.activeFile)?.name || 'LoongArch32' }}
       <span class="muted"> — LoongArch-CPU-2027</span>
@@ -39,8 +42,10 @@ const { state, files, layout, resetLayout } = useWorkbench()
 </template>
 <style scoped>
 .title-bar {
+  /* Keep the file name centered until the native caption buttons need the space. */
+  --caption-width: max(0px, 100vw - env(titlebar-area-width, 100vw));
   display: grid;
-  grid-template-columns: 1fr minmax(0, auto) 1fr;
+  grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr);
   align-items: center;
   gap: var(--wb-pad);
   padding: 0 var(--wb-inset);
@@ -48,26 +53,39 @@ const { state, files, layout, resetLayout } = useWorkbench()
   border-bottom: 1px solid var(--vscode-sideBar-border);
   font-size: var(--wb-small);
   user-select: none;
+  -webkit-app-region: drag;
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: var(--wb-inset);
+  gap: var(--wb-pad);
   white-space: nowrap;
   font-weight: var(--wb-weight);
 }
-.brand .app-icon {
-  color: var(--wb-accent-text);
-}
 .region-actions {
+  -webkit-app-region: no-drag;
   justify-self: end;
+  margin-right: var(--caption-width);
 }
 .region-actions .is-active {
   --vscode-button-secondaryBackground: transparent;
   --vscode-button-secondaryForeground: var(--vscode-foreground);
 }
-@media (max-width: 550px) {
+@media (max-width: 640px) {
   .project-name span {
+    display: none;
+  }
+}
+@media (max-width: 460px) {
+  .project-name {
+    display: none;
+  }
+  .region-actions {
+    grid-column: 3;
+  }
+}
+@media (max-width: 400px) {
+  .brand span {
     display: none;
   }
 }
