@@ -98,7 +98,7 @@ python3 TEMU/tests/test_existing_programs.py --cross-prefix /实际工具链目�
 
 ```text
 # pc rd value
-0x80000000 0x04 0x80400000
+0x80000000 0x04 0x80010000
 ```
 
 - 只记录真正写通用寄存器的指令；分支、`st.w`/`st.b`、`trap` 不记录，写 `$r0` 不记录。

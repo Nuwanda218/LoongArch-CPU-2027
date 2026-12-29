@@ -57,7 +57,7 @@ $env:TEMU_REPO = (Get-Location).Path
 
 1. 核对检查输出的 Repository 和程序列表。将工具栏的 Mock 切换到 TEMU。
 2. 在 Explorer 展开 `loongarch_sc/build`，点击 `test_mem` 旁的三角按钮。加载后 PC 应为 `0x80000000`。
-3. 按三次 F10，PC 应为 `0x8000000C`。在 Memory 查看 `0x80400000`，应读到 `0x00000123`。
+3. 按三次 F10，PC 应为 `0x8000000C`。在 Memory 查看 `0x80010000`，应读到 `0x00000123`。
 4. 按 F5 跑到结束，PC 应为 `0x80000038`，Golden Trace 应有 9 条写回。
 
 ![载入后的工作台](images/workbench.png)

@@ -2,6 +2,7 @@
 const fs = require('node:fs'),
   assert = require('node:assert/strict'),
   ts = require('typescript')
+const testMem = require('./test-mem.cjs')
 const root = __dirname + '/../'
 require.extensions['.ts'] = (mod, path) => {
   const src = fs
@@ -82,8 +83,14 @@ function checkSignals(r, image) {
     assert.equal(f.readings.get('C_MEM_DMEM.write_data').value, '0x23010000')
     assert.equal(o.access.value, 0x123)
   }
-  if (r.asm.startsWith('ld.b') && r.access.address === 0x80400009)
+  if (r.pc === 0x80000024 && r.asm.startsWith('ld.b')) {
+    assert.equal(r.access.address, 0x80010008)
+    assert.equal(o.access.value, 0x7f)
+  }
+  if (r.pc === 0x80000030 && r.asm.startsWith('ld.b')) {
+    assert.equal(r.access.address, 0x80010009)
     assert.equal(o.access.value, 0xffffff80)
+  }
   if (r.asm.startsWith('sll.w')) assert.equal(o.result, 0x918)
   if (o.branch) assert.equal(o.branch.taken, r.nextPc !== r.pc + 4)
 }
@@ -129,7 +136,7 @@ async function compare(program) {
       u = next
     }
     assert.deepEqual(trace, await ref.delta())
-    if (program === 'test_mem') assert.deepEqual(trace, p.trace(sample('trace')))
+    if (program === 'test_mem') assert.deepEqual(trace, testMem.trace)
     console.log(
       program,
       steps.length,
@@ -170,7 +177,7 @@ async function test() {
   await cmd('w $a0')
   const [one, query] = await Promise.all([cmd('si'), cmd('info r')])
   assert.equal(one.record.result, 'watchpoint')
-  assert.equal(query.cpu.registers[4], 0x80400000)
+  assert.equal(query.cpu.registers[4], 0x80010000)
   await cmd('d 1')
   const end = await cmd('c')
   assert(end.ended && end.gap && !end.record)

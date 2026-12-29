@@ -3,7 +3,7 @@
     .text
     .global _start
 _start:
-    lu12i.w  $a0, -0x7fc00
+    lu12i.w  $a0, -0x7fff0    # a0 = 0x80010000 (.data)
     ori      $a1, $zero, 0x123
     st.w     $a1, $a0, 0x00
     ori      $a2, $zero, 0x456

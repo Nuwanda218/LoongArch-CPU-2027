@@ -12,7 +12,7 @@ DEFAULT_PREFIX=TEMU.parents[1]/'tools/loongarch32r-linux-gnusf-2022-05-20/bin/lo
 CASES={
  'test_r3': {'a0':0x1000,'a1':0x123,'a2':0x1123,'a3':0x1d3,'a4':3,'a5':0x918},
  'test_i12':{'a0':0x203f,'a1':0x30,'a2':0x203e,'a3':0x204f,'t1':0xffffffff,'a4':1,'a5':0,'a6':0},
- 'test_mem':{'a0':0x80400000,'a1':0x123,'a2':0x456,'a3':0x123,'a4':0x456,'a5':0x7f,'a6':0x7f,'a7':0x80,'t0':0xffffff80},
+ 'test_mem':{'a0':0x80010000,'a1':0x123,'a2':0x456,'a3':0x123,'a4':0x456,'a5':0x7f,'a6':0x7f,'a7':0x80,'t0':0xffffff80},
  'test_pca':{'a0':0x1000,'a1':0x80001004,'a2':0x7ffff008},
  'test_branch':{'a0':5,'a1':5,'a2':3,'a3':0,'a4':0,'a5':0,'a6':0,'a7':0x111,'t0':0,'t1':0,'t2':0,'t3':0,'t4':0x222,'s0':0xffffffff,'s1':0,'s2':0,'s3':0x444,'s4':0x555},
 }
@@ -25,7 +25,7 @@ if __name__=='__main__':
  records=[]
  for name,expected in CASES.items():
   build=run(['/usr/bin/make','-B','USER_PROGRAM='+name,'CROSS_COMPILE='+args.cross_prefix],cwd=TEMU/'loongarch_sc')
-  commands='c\ninfo r\n'+('x 3 0x80400000\n' if name=='test_mem' else '')+'c\nq\n'
+  commands='c\ninfo r\n'+('x 3 0x80010000\n' if name=='test_mem' else '')+'c\nq\n'
   execution=run([TEMU/'build/temu',name],input=commands,cwd=TEMU)
   output=execution.stdout
   assert 'HIT GOOD TRAP' in output and 'Program execution has ended' in output,name
@@ -33,7 +33,7 @@ if __name__=='__main__':
   for key,value in expected.items():assert values.get(key)==value,(name,key,values.get(key),value)
   assert values['zero']==0,name
   if name=='test_mem':
-   for line in ['0x80400000: 0x00000123','0x80400004: 0x00000456','0x80400008: 0x0000807f']:assert line in output,(name,line)
+   for line in ['0x80010000: 0x00000123','0x80010004: 0x00000456','0x80010008: 0x0000807f']:assert line in output,(name,line)
   extra={}
   if name=='test_mem':
    step=run([TEMU/'build/temu',name],input='si 10\np $pc\nq\n',cwd=TEMU)

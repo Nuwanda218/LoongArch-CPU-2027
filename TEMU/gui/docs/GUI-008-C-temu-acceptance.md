@@ -4,7 +4,9 @@
 
 ## 本机运行
 
-在 Windows 的 `TEMU/gui` 目录执行 `npm.cmd run dev`。切到 TEMU 后，在 [WSL 文件树](GUI-010-wsl-workspace.md) 中选择编译好的程序。复现下方测试时加载 `loongarch_sc/build/test_mem`，等待状态栏显示已连接。F10 三次，选 MEM，点 DM，打开 Memory 并点最近写。此时 PC 指向下一条，图里仍是刚执行的 st.w。F5 连续运行或暂停，Shift+F5 复位。终端可输入 `w $a0`、`info w`、`si`、`d 1`、`info r`、`x 2 0x80400000`。原生 `c` 没有可视化暂停和逐条历史，`q` 断开。
+当前 `test_mem` 使用数据段基址 `0x80010000`，请重新编译后加载。下方原始验收记录和截图保留当时的基址 `0x80400000`。
+
+在 Windows 的 `TEMU/gui` 目录执行 `npm.cmd run dev`。切到 TEMU 后，在 [WSL 文件树](GUI-010-wsl-workspace.md) 中选择编译好的程序。复现下方测试时加载 `loongarch_sc/build/test_mem`，等待状态栏显示已连接。F10 三次，选 MEM，点 DM，打开 Memory 并点最近写。此时 PC 指向下一条，图里仍是刚执行的 st.w。F5 连续运行或暂停，Shift+F5 复位。终端可输入 `w $a0`、`info w`、`si`、`d 1`、`info r`、`x 2 0x80010000`。原生 `c` 没有可视化暂停和逐条历史，`q` 断开。
 
 需要 WSL 提供 Linux build/temu、Python 3、stdbuf 和相应的程序产物。可在启动 Electron 的 PowerShell 中临时覆盖以下配置。
 

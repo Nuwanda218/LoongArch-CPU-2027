@@ -3,6 +3,7 @@ const { app } = require('electron')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
+const testMem = require('./test-mem.cjs')
 const dir = path.join(__dirname, '../artifacts/gui-008')
 fs.mkdirSync(dir, { recursive: true })
 app.setPath('userData', fs.mkdtempSync(path.join(dir, 'profile-')))
@@ -108,7 +109,7 @@ app.once('browser-window-created', (_, win) => {
       await click('load-target')
       await ready()
       assert.equal(await js('return el("loaded-target").innerText.trim()'), 'test_mem')
-      assert.match(await js('return el("code-disasm").innerText'), /15008004/)
+      assert.match(await js('return el("code-disasm").innerText'), /15000204/)
       console.log(await status())
       assert.match(await status(), /0x80000000/)
       await capture('workbench')
@@ -129,7 +130,7 @@ app.once('browser-window-created', (_, win) => {
       await click('activity-files')
       await click('run-button')
       await wait('el("statusbar").innerText.includes("监视点")')
-      assert.match(await js('return el("register-4").innerText'), /80400000/)
+      assert.match(await js('return el("register-4").innerText'), /80010000/)
       await command('d 1')
       await command('si 1')
       await ready()
@@ -185,9 +186,9 @@ app.once('browser-window-created', (_, win) => {
       await click('panel-terminal')
       await command('info r')
       await ready()
-      await command('x 2 0x80400000')
+      await command('x 2 0x80010000')
       await ready()
-      assert.match(await js('return el("bottom-panel").innerText'), /0x80400000: 0x00000123/)
+      assert.match(await js('return el("bottom-panel").innerText'), /0x80010000: 0x00000123/)
       assert.doesNotMatch(await js('return el("bottom-panel").innerText'), /make_token/)
       await click('raw-output')
       assert.match(await js('return el("bottom-panel").innerText'), /make_token/)
@@ -208,7 +209,7 @@ app.once('browser-window-created', (_, win) => {
       )
       assert.deepEqual(
         writeRows,
-        require('../docs/gui-008/test_mem.json').trace.map((t) => [t.pc, t.register, t.value])
+        testMem.trace.map((t) => [t.pc, t.register, t.value])
       )
       await capture('trace')
       await click('reset-button')
@@ -219,16 +220,15 @@ app.once('browser-window-created', (_, win) => {
         0
       )
       await click('panel-terminal')
-      const reference = require('../docs/gui-008/test_mem.json')
-      for (const row of reference.steps) {
+      for (const expected of testMem.snapshots) {
         await click('step-button')
         await ready()
         const cpu = await js(
           'return {pc:Number(document.querySelector(".pc-row code").textContent),registers:Array.from({length:32},(_,i)=>Number(el("register-"+i).querySelector("code").textContent))}'
         )
-        assert.deepEqual(cpu, row.after)
+        assert.deepEqual(cpu, expected)
       }
-      console.log('All 14 GUI snapshots match raw Monitor')
+      console.log('All 14 GUI snapshots match test_mem.S expectations')
       await click('reset-button')
       await ready()
       await command('c')
